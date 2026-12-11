@@ -10,7 +10,9 @@ permissions:
 
 jobs:
   release:
-    runs-on: macos-15
+    # El pool arm64 de GitHub se satura y cancela jobs en cola. El build es
+    # universal, así que compilamos la release en el pool Intel.
+    runs-on: macos-15-intel
     steps:
       - name: Checkout
         uses: actions/checkout@v4
