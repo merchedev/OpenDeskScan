@@ -15,7 +15,9 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-15
+    # Mismo motivo que en Release: el pool arm64 se satura y cancela jobs
+    # en cola. El build es universal y funciona igual en Intel.
+    runs-on: macos-15-intel
     steps:
       - name: Checkout
         uses: actions/checkout@v4
