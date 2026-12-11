@@ -6,7 +6,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SDK="$(xcrun --show-sdk-path)"
 
 cd "$ROOT"
-swiftc -typecheck -sdk "$SDK" -target arm64-apple-macos13.0 \
+swiftc -typecheck -swift-version 5 -sdk "$SDK" -target arm64-apple-macos13.0 \
     -framework SwiftUI -framework AppKit -framework PDFKit \
     -framework UniformTypeIdentifiers \
     app/*.swift

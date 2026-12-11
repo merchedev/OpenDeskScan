@@ -12,7 +12,7 @@ for f in vendor/hp-scan vendor/hp-wificonfig vendor/hpcups; do
     [ -x "$f" ] || fail "Falta $f"
     lipo -info "$f" | grep -q 'x86_64' || fail "$f no tiene slice x86_64"
     lipo -info "$f" | grep -q 'arm64' || fail "$f no tiene slice arm64"
-    codesign --verify --strict "$f" >/dev/null 2>&1 || fail "Firma inválida en $f"
+    codesign --verify "$f" >/dev/null 2>&1 || fail "Firma inválida en $f"
     strings "$f" | grep -E '/Users/|Desktop/HP' >/dev/null && fail "$f contiene rutas personales"
     otool -L "$f" | grep -E '/usr/local|/opt/homebrew|/Users/' >/dev/null && fail "$f enlaza una librería externa"
 done

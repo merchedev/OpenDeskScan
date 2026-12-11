@@ -20,11 +20,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Verify repository
-        run: |
-          ./scripts/typecheck.sh
-          ./scripts/verify-vendor.sh
-          ./scripts/verify-no-personal-data.sh
+      - name: Typecheck
+        run: ./scripts/typecheck.sh
+
+      - name: Verify vendor
+        run: ./scripts/verify-vendor.sh
+
+      - name: Verify personal data
+        run: ./scripts/verify-no-personal-data.sh
 
       - name: Build installer
         run: ./scripts/build-all.sh

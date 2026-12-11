@@ -22,9 +22,9 @@ build_tool() {
     local source="$2"
     local frameworks="$3"
     echo "==> Compilando $name (x86_64)..."
-    swiftc -O -sdk "$SDK" -target x86_64-apple-macos11.0 $frameworks -o "$BUILD/${name}-x86_64" "$source"
+    swiftc -O -swift-version 5 -sdk "$SDK" -target x86_64-apple-macos11.0 $frameworks -o "$BUILD/${name}-x86_64" "$source"
     echo "==> Compilando $name (arm64)..."
-    swiftc -O -sdk "$SDK" -target arm64-apple-macos11.0 $frameworks -o "$BUILD/${name}-arm64" "$source"
+    swiftc -O -swift-version 5 -sdk "$SDK" -target arm64-apple-macos11.0 $frameworks -o "$BUILD/${name}-arm64" "$source"
     lipo -create "$BUILD/${name}-x86_64" "$BUILD/${name}-arm64" -output "$BUILD/$name"
     codesign -s - -f "$BUILD/$name" 2>/dev/null || true
     lipo -info "$BUILD/$name"
@@ -44,7 +44,7 @@ done
 APP_SOURCES=("$ROOT"/app/*.swift)
 for arch in x86_64 arm64; do
     echo "==> Compilando la app ($arch)..."
-    swiftc -O -sdk "$SDK" -target "$arch-apple-macos13.0" \
+    swiftc -O -swift-version 5 -sdk "$SDK" -target "$arch-apple-macos13.0" \
         -framework SwiftUI -framework AppKit -framework PDFKit -framework UniformTypeIdentifiers \
         -o "$BUILD/OpenDeskScan-$arch" "${APP_SOURCES[@]}"
 done
