@@ -1,0 +1,17 @@
+.DS_Store
+build/
+dist/
+*.pkg
+*.zip
+*.dmg
+*.app/
+*.dSYM/
+__MACOSX/
+backup-*/
+.build/
+DerivedData/
+*.log
+.swiftpm/
+xcuserdata/
+.idea/
+.vscode/

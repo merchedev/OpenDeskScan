@@ -1,0 +1,54 @@
+#!/bin/sh
+# Postinstall: permisos, enlace y configuración de HPLIP para OpenDeskScan
+set -e
+
+HP="/Library/Printers/hplip/hp-scan"
+WIFI="/Library/Printers/hplip/hp-wificonfig"
+HPCUPS="/Library/Printers/hplip/hpcups"
+PPD="/Library/Printers/hplip/ppd/hp-deskjet_f4500_series.ppd"
+COMPAT_PPD="/Library/Printers/hplip/ppd/hp-deskjet_f4580_compat.ppd"
+SYSTEM_PPD="/Library/Printers/PPDs/Contents/Resources/HP Deskjet f4500 Series hpcups.ppd"
+SYSTEM_COMPAT_PPD="/Library/Printers/PPDs/Contents/Resources/HP Deskjet f4580 Series hpcups.ppd"
+OCR="/Library/Printers/hplip/hp-ocr"
+CROP="/Library/Printers/hplip/hp-crop"
+MERGE="/Library/Printers/hplip/hp-merge"
+MODELS="/Library/Printers/hplip/share/hplip/data/models/models.dat"
+APP="/Applications/OpenDeskScan.app"
+CONF="/etc/hp/hplip.conf"
+
+chmod 755 "$HP"
+chmod 755 "$WIFI"
+chmod 755 "$HPCUPS"
+chmod 644 "$PPD"
+chmod 644 "$COMPAT_PPD"
+chmod 644 "$SYSTEM_PPD"
+chmod 644 "$SYSTEM_COMPAT_PPD"
+chmod 755 "$OCR"
+chmod 755 "$CROP"
+chmod 755 "$MERGE"
+chmod 644 "$MODELS"
+
+mkdir -p /usr/local/bin
+ln -sf "$HP" /usr/local/bin/hp-scan
+ln -sf "$WIFI" /usr/local/bin/hp-wificonfig
+ln -sf "$OCR" /usr/local/bin/hp-ocr
+ln -sf "$CROP" /usr/local/bin/hp-crop
+ln -sf "$MERGE" /usr/local/bin/hp-merge
+
+mkdir -p /etc/hp
+if [ -f "$CONF" ] && ! grep -q '^home=/Library/Printers/hplip/share/hplip' "$CONF"; then
+    cp -p "$CONF" "$CONF.bak.$(date +%Y%m%d%H%M%S)"
+fi
+cat > "$CONF" <<'EOF'
+[hplip]
+version=3.26.6
+
+[dirs]
+home=/Library/Printers/hplip/share/hplip
+EOF
+chmod 644 "$CONF"
+
+# Quitar la cuarentena de la app si el instalador se descargó de Internet
+/usr/bin/xattr -dr com.apple.quarantine "$APP" 2>/dev/null || true
+
+exit 0

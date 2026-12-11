@@ -1,0 +1,37 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Verify repository
+        run: |
+          ./scripts/typecheck.sh
+          ./scripts/verify-vendor.sh
+          ./scripts/verify-no-personal-data.sh
+
+      - name: Build installer
+        run: ./scripts/build-all.sh
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenDeskScan-installer
+          path: dist/*
+          if-no-files-found: error

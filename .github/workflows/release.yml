@@ -1,0 +1,59 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-14
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check version and release notes
+        run: |
+          VERSION="$(tr -d '[:space:]' < VERSION)"
+          TAG="${GITHUB_REF_NAME}"
+          if [ "v$VERSION" != "$TAG" ]; then
+            echo "VERSION ($VERSION) does not match tag ($TAG)" >&2
+            exit 1
+          fi
+          if [ ! -f "docs/releases/$TAG.md" ]; then
+            echo "Missing docs/releases/$TAG.md" >&2
+            exit 1
+          fi
+
+      - name: Verify repository
+        run: |
+          ./scripts/typecheck.sh
+          ./scripts/verify-vendor.sh
+          ./scripts/verify-no-personal-data.sh
+
+      - name: Build installer
+        run: ./scripts/build-all.sh
+
+      - name: Generate checksums
+        run: |
+          cd dist
+          VERSION="$(tr -d '[:space:]' < ../VERSION)"
+          shasum -a 256 "OpenDeskScan v$VERSION.pkg" "OpenDeskScan v$VERSION.zip" > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          body_path: docs/releases/${{ github.ref_name }}.md
+          files: |
+            dist/*.pkg
+            dist/*.zip
+            dist/SHA256SUMS.txt
+          fail_on_unmatched_files: true
+          draft: false
+          prerelease: false

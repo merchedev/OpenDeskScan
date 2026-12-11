@@ -1,0 +1,19 @@
+* text=auto eol=lf
+*.swift text eol=lf
+*.md text eol=lf
+*.strings text eol=lf
+*.ppd text eol=lf
+*.command text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.json text eol=lf
+*.png binary
+*.icns binary
+*.pkg binary
+*.zip binary
+*.dat binary
+vendor/hp-scan binary
+vendor/hp-wificonfig binary
+vendor/hpcups binary
+vendor/net-snmp-COPYING.txt -whitespace
+vendor/libjpeg-turbo-LICENSE.md -whitespace

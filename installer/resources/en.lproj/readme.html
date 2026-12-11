@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><style>
+body { font-family: -apple-system, Helvetica, sans-serif; font-size: 13px; color: #222; }
+h2 { font-size: 15px; }
+code { font-family: Menlo, monospace; background: #f2f2f2; padding: 1px 3px; }
+li { margin-bottom: 4px; }
+</style></head>
+<body>
+<h2>What will be installed</h2>
+<ul>
+<li>The <b>OpenDeskScan</b> app in <code>/Applications</code>.</li>
+<li>HPLIP's <code>hp-scan</code> binary for USB and Wi-Fi scanning.</li>
+<li><code>hp-wificonfig</code> for USB Wi-Fi setup.</li>
+<li>The <code>hpcups</code> filter and PPDs for IP printing.</li>
+<li>The <code>hp-ocr</code>, <code>hp-crop</code>, and <code>hp-merge</code> tools.</li>
+</ul>
+
+<h2>First steps</h2>
+<ol>
+<li>Connect the printer via USB and turn it on.</li>
+<li>Open OpenDeskScan from Applications.</li>
+<li>Choose a profile, press <b>Scan</b>, and save the document.</li>
+</ol>
+
+<h2>Scan over Wi-Fi</h2>
+<p>If the printer is already on the same network as the Mac: menu <b>Scanner &gt; Scanner connection…</b>, choose Wi-Fi, enter the IP, and press <b>Test scan</b>.</p>
+
+<h2>Set up the printer Wi-Fi</h2>
+<p>Connect the printer via USB and use <b>Printer &gt; Set up Wi-Fi printer…</b>. The F4580 only supports 2.4 GHz networks. The password is not stored in the app.</p>
+
+<h2>Print by IP</h2>
+<p>Use <b>Printer &gt; Add printer by IP…</b>. The app creates the queue with <code>socket://IP:9100</code>, the hpcups filter, and the bundled compatible PPD.</p>
+
+<h2>Data</h2>
+<p>Scans: <code>~/Pictures/OpenDeskScan</code> (configurable). Profiles and drafts: <code>~/Library/Application Support/OpenDeskScan</code>. The uninstaller does not delete either.</p>
+
+<h2>Privacy</h2>
+<p>No telemetry, no accounts, no cloud. The app only talks to the printer on the local network. The Wi-Fi password is sent over USB and is not stored.</p>
+</body>
+</html>

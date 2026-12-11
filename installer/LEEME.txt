@@ -1,0 +1,94 @@
+OpenDeskScan — Instalador para macOS (v2.5.0)
+==============================================
+
+Contenido
+---------
+- OpenDeskScan v2.5.0.pkg ............... Instalador de la app y del driver
+- LEEME - OpenDeskScan.txt .............. Este archivo
+- README - OpenDeskScan.txt ............. Instrucciones en inglés
+- Desinstalar OpenDeskScan.command ...... Desinstalador en español
+- Uninstall OpenDeskScan.command ........ Desinstalador en inglés
+
+Requisitos
+----------
+- macOS 13 Ventura o posterior.
+- Mac Intel o Apple Silicon.
+- HP Deskjet F4580 encendida.
+- Cable USB o la misma red WiFi que el Mac.
+- Contraseña de administrador para instalar.
+
+Instalación
+-----------
+1. Haz doble clic en "OpenDeskScan v2.5.0.pkg".
+2. Si macOS bloquea el instalador por no estar notarizado:
+   clic derecho > Abrir > Abrir.
+3. Escribe la contraseña de administrador.
+4. Abre OpenDeskScan desde Aplicaciones.
+5. Si la app sigue bloqueada:
+   Ajustes del Sistema > Privacidad y seguridad > Abrir igualmente.
+
+Primer escaneo
+--------------
+1. Conecta la impresora por USB y enciéndela.
+2. Abre OpenDeskScan, elige un perfil y pulsa Escanear.
+3. Revisa, recorta o gira la página.
+4. Pulsa Guardar documento.
+
+Los escaneos se guardan por defecto en ~/Pictures/OpenDeskScan.
+Puedes cambiar la carpeta desde el menú de la app.
+
+Escanear por WiFi
+-----------------
+La impresora debe estar ya conectada a la misma red que el Mac.
+1. Menú Escáner > Conexión del escáner…
+2. Elige WiFi, escribe la IP y pulsa Probar escaneo.
+3. Cierra la ventana y escanea como siempre.
+La F4580 solo admite 2,4 GHz. Si la red aísla a los clientes,
+usa el cable USB.
+
+Configurar la WiFi de la impresora
+----------------------------------
+1. Conecta la impresora por USB.
+2. Menú Impresora > Configurar impresora WiFi…
+3. Elige la red de 2,4 GHz y escribe la contraseña.
+4. Conecta la impresora, espera la IP y desconecta el USB.
+La contraseña no se guarda en la app.
+
+Imprimir por WiFi
+-----------------
+1. Menú Impresora > Añadir impresora por IP…
+2. Escribe la IP y pulsa Probar conexión.
+3. Elige el nombre de la cola y pulsa Añadir impresora al Mac.
+4. Imprime una página de prueba.
+
+La app usa el filtro hpcups y un PPD compatible incluido.
+La cola se crea sin compartir en la red por defecto.
+
+Datos y privacidad
+------------------
+- Sin telemetría, sin cuentas y sin nube.
+- Escaneos: ~/Pictures/OpenDeskScan (o la carpeta que elijas).
+- Perfiles y borradores: ~/Library/Application Support/OpenDeskScan.
+- La contraseña WiFi no se guarda en la app.
+- La app solo se comunica con la impresora en la red local.
+
+Si vienes de la versión anterior
+--------------------------------
+Al abrir OpenDeskScan se copian perfiles y borradores desde
+~/Library/Application Support/Escanear HP F4580.
+La primera vez se ofrece usar o copiar los escaneos de
+~/Pictures/Escaneos. No se borra nada.
+
+Desinstalación
+--------------
+Usa "Desinstalar OpenDeskScan.command" o "Uninstall OpenDeskScan.command".
+El desinstalador elimina la app y los binarios de HPLIP, pregunta
+si quieres borrar la cola de impresión y NO borra tus escaneos,
+perfiles ni borradores.
+
+Créditos y licencia
+-------------------
+HPLIP (HP), port de macOS de hp-deskjet-2320-macos-driver,
+net-snmp y libjpeg-turbo. Licencia GPL-2.0-or-later.
+Ver LICENSE y NOTICE.md en el repositorio.
+No está afiliado a HP ni a Apple.

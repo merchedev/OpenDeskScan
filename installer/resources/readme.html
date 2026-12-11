@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="es">
+<head><meta charset="utf-8"><style>
+body { font-family: -apple-system, Helvetica, sans-serif; font-size: 13px; color: #222; }
+h2 { font-size: 15px; }
+code { font-family: Menlo, monospace; background: #f2f2f2; padding: 1px 3px; }
+li { margin-bottom: 4px; }
+</style></head>
+<body>
+<h2>Qué se va a instalar</h2>
+<ul>
+<li>La app <b>OpenDeskScan</b> en <code>/Applications</code>.</li>
+<li>El binario <code>hp-scan</code> de HPLIP para escanear por USB y WiFi.</li>
+<li><code>hp-wificonfig</code> para configurar la WiFi de la impresora por USB.</li>
+<li>El filtro <code>hpcups</code> y los PPD para imprimir por IP.</li>
+<li>Las herramientas <code>hp-ocr</code>, <code>hp-crop</code> y <code>hp-merge</code>.</li>
+</ul>
+
+<h2>Primeros pasos</h2>
+<ol>
+<li>Conecta la impresora por USB y enciéndela.</li>
+<li>Abre OpenDeskScan desde Aplicaciones.</li>
+<li>Elige un perfil, pulsa <b>Escanear</b> y guarda el documento.</li>
+</ol>
+
+<h2>Escanear por WiFi</h2>
+<p>Si la impresora ya está conectada a la misma red que el Mac: menú <b>Escáner &gt; Conexión del escáner…</b>, elige WiFi, escribe la IP y pulsa <b>Probar escaneo</b>.</p>
+
+<h2>Configurar la WiFi de la impresora</h2>
+<p>Conecta la impresora por USB y usa <b>Impresora &gt; Configurar impresora WiFi…</b>. La F4580 solo admite redes de 2,4 GHz. La contraseña no se guarda en la app.</p>
+
+<h2>Imprimir por IP</h2>
+<p>Usa <b>Impresora &gt; Añadir impresora por IP…</b>. La app crea la cola con <code>socket://IP:9100</code>, el filtro hpcups y el PPD compatible incluido.</p>
+
+<h2>Datos</h2>
+<p>Escaneos: <code>~/Pictures/OpenDeskScan</code> (configurable). Perfiles y borradores: <code>~/Library/Application Support/OpenDeskScan</code>. El desinstalador no borra ninguno de los dos.</p>
+
+<h2>Privacidad</h2>
+<p>Sin telemetría, sin cuentas y sin nube. La app solo se comunica con la impresora en la red local. La contraseña WiFi se envía por USB y no se guarda.</p>
+</body>
+</html>

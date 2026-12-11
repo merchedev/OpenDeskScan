@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Installation and usage documentation
+    url: https://github.com/merchedev/OpenDeskScan/blob/main/README.md
+    about: Read the installation, Wi-Fi, and troubleshooting guides first.
+  - name: English documentation
+    url: https://github.com/merchedev/OpenDeskScan/blob/main/README.en.md
+    about: English README and docs.

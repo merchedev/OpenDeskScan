@@ -1,0 +1,39 @@
+name: Feature request / Petición de función
+description: Suggest an idea for OpenDeskScan.
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        You can write in Spanish or English. Please do not include personal data.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      placeholder: "I want to scan… / Me gustaría escanear…"
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+    validations:
+      required: false
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Printer model, macOS version, screenshots with generic data, etc.
+    validations:
+      required: false
