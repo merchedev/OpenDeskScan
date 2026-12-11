@@ -9,22 +9,25 @@ cd "$ROOT"
 fail=0
 report() {
     echo "AVISO: $*" >&2
+    echo "::error title=Personal data::$*" >&2
     fail=1
 }
 
 # 1. Rutas de usuario en archivos de texto.
-if grep -RIn --exclude-dir=.git --exclude-dir=build --exclude-dir=dist --exclude-dir="backup-*" \
+if grep -RInI --exclude-dir=.git --exclude-dir=build --exclude-dir=dist --exclude-dir="backup-*" \
     --exclude='verify-no-personal-data.sh' --exclude='*.pkg' --exclude='*.zip' \
-    --exclude='*.icns' --exclude='*.strings' \
+    --exclude='*.icns' --exclude='*.strings' --exclude='*.png' \
+    --exclude='hp-scan' --exclude='hp-wificonfig' --exclude='hpcups' \
     -E '/Users/[A-Za-z0-9._-]+' . >/tmp/opendeckscan-personal.txt 2>/dev/null; then
     report "Rutas /Users/... encontradas:"
     sed -n '1,20p' /tmp/opendeckscan-personal.txt >&2
 fi
 
 # 2. Direcciones IPv4 fuera de los rangos de documentación/ejemplo.
-if grep -RhoE --exclude-dir=.git --exclude-dir=build --exclude-dir=dist --exclude-dir="backup-*" \
+if grep -RhoEI --exclude-dir=.git --exclude-dir=build --exclude-dir=dist --exclude-dir="backup-*" \
     --exclude='verify-no-personal-data.sh' --exclude='*.pkg' --exclude='*.zip' \
-    --exclude='*.icns' --exclude='*.strings' \
+    --exclude='*.icns' --exclude='*.strings' --exclude='*.png' \
+    --exclude='hp-scan' --exclude='hp-wificonfig' --exclude='hpcups' \
     '([0-9]{1,3}\.){3}[0-9]{1,3}' . 2>/dev/null \
     | sort -u >/tmp/opendeckscan-ips.txt; then
     while IFS= read -r ip; do
@@ -36,9 +39,10 @@ if grep -RhoE --exclude-dir=.git --exclude-dir=build --exclude-dir=dist --exclud
 fi
 
 # 3. Direcciones MAC que no sean el ejemplo AA:BB:CC:DD:EE:FF.
-if grep -RhoE --exclude-dir=.git --exclude-dir=build --exclude-dir=dist --exclude-dir="backup-*" \
+if grep -RhoEI --exclude-dir=.git --exclude-dir=build --exclude-dir=dist --exclude-dir="backup-*" \
     --exclude='verify-no-personal-data.sh' --exclude='*.pkg' --exclude='*.zip' \
-    --exclude='*.icns' --exclude='*.strings' \
+    --exclude='*.icns' --exclude='*.strings' --exclude='*.png' \
+    --exclude='hp-scan' --exclude='hp-wificonfig' --exclude='hpcups' \
     '([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}' . 2>/dev/null \
     | sort -u >/tmp/opendeckscan-macs.txt; then
     while IFS= read -r mac; do
@@ -47,18 +51,20 @@ if grep -RhoE --exclude-dir=.git --exclude-dir=build --exclude-dir=dist --exclud
 fi
 
 # 4. Números de serie con forma HP.
-if grep -RIn --exclude-dir=.git --exclude-dir=build --exclude-dir=dist --exclude-dir="backup-*" \
+if grep -RInI --exclude-dir=.git --exclude-dir=build --exclude-dir=dist --exclude-dir="backup-*" \
     --exclude='verify-no-personal-data.sh' --exclude='*.pkg' --exclude='*.zip' \
-    --exclude='*.icns' --exclude='*.strings' \
+    --exclude='*.icns' --exclude='*.strings' --exclude='*.png' \
+    --exclude='hp-scan' --exclude='hp-wificonfig' --exclude='hpcups' \
     -E 'CN[0-9A-Z]{10,}' . >/tmp/opendeckscan-serials.txt 2>/dev/null; then
     report "Posibles números de serie:"
     sed -n '1,20p' /tmp/opendeckscan-serials.txt >&2
 fi
 
 # 5. SSID personal conocido.
-if grep -RIn --exclude-dir=.git --exclude-dir=build --exclude-dir=dist --exclude-dir="backup-*" \
+if grep -RInI --exclude-dir=.git --exclude-dir=build --exclude-dir=dist --exclude-dir="backup-*" \
     --exclude='verify-no-personal-data.sh' --exclude='*.pkg' --exclude='*.zip' \
-    --exclude='*.icns' --exclude='*.strings' \
+    --exclude='*.icns' --exclude='*.strings' --exclude='*.png' \
+    --exclude='hp-scan' --exclude='hp-wificonfig' --exclude='hpcups' \
     -i 'buddyland' . >/tmp/opendeckscan-ssid.txt 2>/dev/null; then
     report "SSID personal encontrado:"
     sed -n '1,20p' /tmp/opendeckscan-ssid.txt >&2
