@@ -142,14 +142,19 @@ final class ScannerService {
         let pageDirectory = draftStore.pageDirectory(documentID: documentID, pageID: pageID)
         try FileManager.default.createDirectory(at: pageDirectory, withIntermediateDirectories: true)
         let document = ScanDocument(id: documentID, profile: profile)
-        return try renderEditedPage(
-            document: document,
-            page: page,
-            rotation: angle,
-            crop: stored ?? PDFService.fullCrop,
-            paperSize: .free,
-            isEdited: false
-        )
+        do {
+            return try renderEditedPage(
+                document: document,
+                page: page,
+                rotation: angle,
+                crop: stored ?? PDFService.fullCrop,
+                paperSize: .free,
+                isEdited: false
+            )
+        } catch {
+            try? FileManager.default.removeItem(at: pageDirectory)
+            throw error
+        }
     }
 
     /// Crea todas las páginas de una división. Si una falla, elimina las
@@ -491,7 +496,8 @@ final class ScannerService {
                 createdAt: page.createdAt,
                 isEdited: isEdited,
                 ocrState: .none,
-                dpi: page.dpi
+                dpi: page.dpi,
+                groupID: page.groupID
             )
         }
 
@@ -514,7 +520,8 @@ final class ScannerService {
             createdAt: page.createdAt,
             isEdited: isEdited,
             ocrState: ocrState,
-            dpi: page.dpi
+            dpi: page.dpi,
+            groupID: page.groupID
         )
     }
 

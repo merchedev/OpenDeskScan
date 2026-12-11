@@ -699,7 +699,7 @@ private struct PageInspector: View {
                     Label("Subir", systemImage: "arrow.up")
                         .frame(maxWidth: .infinity)
                 }
-                .disabled((session.selectedPageIndex ?? 0) == 0)
+                .disabled((session.currentPageInPart ?? 1) <= 1)
 
                 Button {
                     model.moveSelected(by: 1)
@@ -707,7 +707,7 @@ private struct PageInspector: View {
                     Label("Bajar", systemImage: "arrow.down")
                         .frame(maxWidth: .infinity)
                 }
-                .disabled((session.selectedPageIndex ?? 0) >= session.pageCount - 1)
+                .disabled((session.currentPageInPart ?? 1) >= (session.currentPart?.pageCount ?? 1))
             }
 
             Divider()

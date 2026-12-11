@@ -270,6 +270,7 @@ final class SplitScanModel: ObservableObject {
 
     var summaryText: String {
         guard phase == .ready else { return "" }
+        guard !regions.isEmpty else { return L10n.t("Sin áreas") }
         let count = regions.count
         if case .existingDocument = target {
             return count == 1

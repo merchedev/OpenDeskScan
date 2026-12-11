@@ -105,6 +105,9 @@ struct SplitScanView: View {
         case .failed:
             return L10n.t("No se pudo preparar el escaneo.")
         case .ready:
+            if split.regions.isEmpty {
+                return L10n.t("No hay áreas. Dibuja una o vuelve a escanear.")
+            }
             if split.regions.count == 1 {
                 return L10n.t("Revisa el área y elige cómo guardarla.")
             }

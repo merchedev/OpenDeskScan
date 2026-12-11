@@ -306,8 +306,10 @@ final class DocumentSession: ObservableObject {
         }
 
         pushUndo()
-        document.pages[index] = page
-        selectedPageID = page.id
+        var replacement = page
+        replacement.groupID = document.pages[index].groupID
+        document.pages[index] = replacement
+        selectedPageID = replacement.id
         touch()
         autosave()
     }

@@ -257,8 +257,14 @@ struct ScanDocument: Identifiable, Codable, Equatable {
 
     var documentCount: Int {
         guard isBatch, let groups else { return pages.isEmpty ? 0 : 1 }
+        let validIDs = Set(groups.map(\.id))
         let used = Set(pages.compactMap(\.groupID))
-        return groups.filter { used.contains($0.id) }.count
+        let inGroups = groups.filter { used.contains($0.id) }.count
+        let hasOrphans = pages.contains { page in
+            guard let groupID = page.groupID else { return true }
+            return !validIDs.contains(groupID)
+        }
+        return inGroups + (hasOrphans ? 1 : 0)
     }
 }
 

@@ -22,6 +22,7 @@ final class AppModel: ObservableObject {
     private let profileStore = ProfileStore()
     private let draftStore = DraftStore()
     private let defaults = UserDefaults.standard
+    private var splitObserver: AnyCancellable?
 
     init() {
         migrateLegacyDefaultsIfNeeded()
@@ -254,12 +255,20 @@ final class AppModel: ObservableObject {
 
         let split = SplitScanModel(profile: profile, target: target)
         activeSplit = split
+        observeSplit(split)
         activeSheet = .splitScan
+    }
+
+    private func observeSplit(_ split: SplitScanModel?) {
+        splitObserver = split?.objectWillChange.sink { [weak self] _ in
+            self?.objectWillChange.send()
+        }
     }
 
     func cancelSplitScan() {
         activeSplit?.cleanup()
         activeSplit = nil
+        observeSplit(nil)
         activeSheet = nil
     }
 
@@ -291,12 +300,14 @@ final class AppModel: ObservableObject {
                 let groupID = session.isBatch ? session.selectedPage?.groupID : nil
                 session.addScannedPages(pages, groupID: groupID)
                 activeSplit = nil
+                observeSplit(nil)
                 activeSheet = nil
 
             case .newDocument:
                 try createDocumentFromSplit(split, regions: regions)
                 split.cleanup()
                 activeSplit = nil
+                observeSplit(nil)
                 activeSheet = nil
                 #if ESCANEAR_TESTING
                 if ProcessInfo.processInfo.environment["ESCANEAR_AUTOSAVE_SPLIT"] == "1" {
@@ -679,14 +690,17 @@ final class AppModel: ObservableObject {
     }
 
     func openPrinterSetup() {
+        guard activeSplit == nil else { return }
         activeSheet = .printerSetup
     }
 
     func openPrintSetup() {
+        guard activeSplit == nil else { return }
         activeSheet = .printSetup
     }
 
     func openScannerSetup() {
+        guard activeSplit == nil else { return }
         activeSheet = .scannerSetup
     }
 

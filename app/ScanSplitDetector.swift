@@ -181,11 +181,14 @@ struct ScanSplitAnalysis {
         let vision = visionRegions()
         let ink = inkRegions()
 
+        // La tinta separa mejor varios documentos en el cristal claro del
+        // escáner. Vision ayuda cuando el fondo es oscuro o los papeles no
+        // tienen tinta suficiente para formar componentes separados.
         let chosen: [CGRect]
-        if vision.count >= 2 {
-            chosen = vision
-        } else if ink.count >= 2 {
+        if ink.count >= 2 {
             chosen = ink
+        } else if vision.count >= 2 {
+            chosen = vision
         } else if vision.count == 1 {
             chosen = vision
         } else {
