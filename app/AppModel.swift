@@ -359,11 +359,13 @@ final class AppModel: ObservableObject {
     // MARK: - Deshacer global
 
     var canUndo: Bool {
-        activeSplit?.canUndo ?? session?.canUndo ?? false
+        if let activeSplit { return activeSplit.canUndo }
+        return session?.canUndo ?? false
     }
 
     var canRedo: Bool {
-        activeSplit?.canRedo ?? session?.canRedo ?? false
+        if let activeSplit { return activeSplit.canRedo }
+        return session?.canRedo ?? false
     }
 
     func performScan(paper: PaperSize, insertAfter: UUID?) {

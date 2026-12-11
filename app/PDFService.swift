@@ -140,6 +140,27 @@ enum PDFService {
         return image.cropping(to: rect)
     }
 
+    static func scaled(_ image: CGImage, maxPixelWidth: Int) -> CGImage? {
+        guard maxPixelWidth > 0, image.width > maxPixelWidth else { return image }
+        let scale = CGFloat(maxPixelWidth) / CGFloat(image.width)
+        let width = max(1, Int(round(CGFloat(image.width) * scale)))
+        let height = max(1, Int(round(CGFloat(image.height) * scale)))
+        guard let context = CGContext(
+            data: nil,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+        context.setFillColor(NSColor.white.cgColor)
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        context.interpolationQuality = .high
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return context.makeImage()
+    }
+
     static func rotate(_ image: CGImage, degrees: Int) -> CGImage? {
         let normalized = ((degrees % 360) + 360) % 360
         if normalized == 0 { return image }

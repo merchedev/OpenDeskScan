@@ -317,9 +317,10 @@ private struct DocumentGroupHeader: View {
             Text(title)
                 .font(.callout.weight(.semibold))
                 .lineLimit(1)
-            Text("\(pageCount)")
+            Text(pageCount == 1 ? L10n.t("1 página") : L10n.t("%lld páginas", pageCount))
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .lineLimit(1)
             Spacer()
             if let group {
                 Menu {

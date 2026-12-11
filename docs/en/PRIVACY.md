@@ -35,6 +35,7 @@ The Wi-Fi password is entered in **Set up Wi-Fi printer**.
 - Wi-Fi scanning uses HPLIP and SNMP.
 - Printing uses `socket://IP:9100` and CUPS.
 - There are no connections to external services.
+- **Scan and split** detects areas locally on the Mac with Vision; the image is not sent to any service.
 
 ## Scans and drafts
 

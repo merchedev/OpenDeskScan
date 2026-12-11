@@ -35,6 +35,7 @@ La contraseña WiFi se escribe en la ventana **Configurar impresora WiFi**.
 - El escaneo WiFi usa HPLIP y SNMP.
 - La impresión usa `socket://IP:9100` y CUPS.
 - No hay conexiones a servicios externos.
+- La detección de áreas de **Escanear y dividir** se hace en el Mac con Vision; la imagen no se envía a ningún servicio.
 
 ## Escaneos y borradores
 

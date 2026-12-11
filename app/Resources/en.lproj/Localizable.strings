@@ -534,3 +534,4 @@
 "Vertical" = "Vertical";
 "Horizontal" = "Horizontal";
 "Área dividida" = "Split area";
+"A %lld ppp, el escaneo completo puede tardar y ocupar bastante espacio." = "At %lld dpi, the full scan may take a while and use a lot of space.";

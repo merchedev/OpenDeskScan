@@ -67,7 +67,7 @@ final class SplitScanModel: ObservableObject {
     private var undoStack: [Snapshot] = []
     private var redoStack: [Snapshot] = []
     private var interactiveSnapshot: Snapshot?
-    private var imageCache: [String: NSImage] = [:]
+    private let imageCache = NSCache<NSString, NSImage>()
     private let undoLimit = 60
     private var started = false
 
@@ -79,6 +79,7 @@ final class SplitScanModel: ObservableObject {
     init(profile: ScanProfile, target: SplitScanTarget) {
         self.profile = profile
         self.target = target
+        imageCache.countLimit = 40
 
         let identifier = UUID().uuidString
         switch target {
@@ -117,7 +118,7 @@ final class SplitScanModel: ObservableObject {
         undoStack.removeAll()
         redoStack.removeAll()
         interactiveSnapshot = nil
-        imageCache.removeAll()
+        imageCache.removeAllObjects()
         refreshUndoState()
         didEdit = false
         detectionFoundMultiple = false
@@ -178,7 +179,7 @@ final class SplitScanModel: ObservableObject {
             }
             regions = detected
             selectedRegionID = regions.first?.id
-            imageCache.removeAll()
+            imageCache.removeAllObjects()
             if profile.format == .png, regions.count > 1 {
                 destination = .separateDocuments
             } else {
@@ -331,7 +332,7 @@ final class SplitScanModel: ObservableObject {
         regions.append(region)
         selectedRegionID = region.id
         didEdit = true
-        imageCache.removeAll()
+        imageCache.removeAllObjects()
         normalizeDestination()
     }
 
@@ -355,7 +356,7 @@ final class SplitScanModel: ObservableObject {
             selectedRegionID = regions[min(index, regions.count - 1)].id
         }
         didEdit = true
-        imageCache.removeAll()
+        imageCache.removeAllObjects()
         normalizeDestination()
     }
 
@@ -369,7 +370,7 @@ final class SplitScanModel: ObservableObject {
         pushUndo()
         regions[index].rotation = normalizedDegrees(regions[index].rotation + degrees)
         didEdit = true
-        imageCache.removeAll()
+        imageCache.removeAllObjects()
     }
 
     func rotateAll(by degrees: Int) {
@@ -379,7 +380,7 @@ final class SplitScanModel: ObservableObject {
             regions[index].rotation = normalizedDegrees(regions[index].rotation + degrees)
         }
         didEdit = true
-        imageCache.removeAll()
+        imageCache.removeAllObjects()
     }
 
     func splitSelected(axis: SplitAxis) {
@@ -429,7 +430,7 @@ final class SplitScanModel: ObservableObject {
         regions.insert(contentsOf: [firstRegion, secondRegion], at: index)
         selectedRegionID = firstRegion.id
         didEdit = true
-        imageCache.removeAll()
+        imageCache.removeAllObjects()
         normalizeDestination()
     }
 
@@ -473,7 +474,7 @@ final class SplitScanModel: ObservableObject {
         regions.insert(contentsOf: quadrants, at: index)
         selectedRegionID = quadrants.first?.id
         didEdit = true
-        imageCache.removeAll()
+        imageCache.removeAllObjects()
         normalizeDestination()
     }
 
@@ -484,7 +485,7 @@ final class SplitScanModel: ObservableObject {
         pushUndo()
         regions[index].rect = clamp(analysis.tightened(regions[index].rect))
         didEdit = true
-        imageCache.removeAll()
+        imageCache.removeAllObjects()
     }
 
     func mergeAllIntoOne() {
@@ -495,7 +496,7 @@ final class SplitScanModel: ObservableObject {
         regions = [region]
         selectedRegionID = region.id
         didEdit = true
-        imageCache.removeAll()
+        imageCache.removeAllObjects()
         normalizeDestination()
     }
 
@@ -513,7 +514,7 @@ final class SplitScanModel: ObservableObject {
         sorted.append(contentsOf: remaining)
         regions = sorted
         didEdit = true
-        imageCache.removeAll()
+        imageCache.removeAllObjects()
     }
 
     func moveRegion(from source: Int, to destination: Int) {
@@ -525,7 +526,7 @@ final class SplitScanModel: ObservableObject {
         regions.insert(region, at: target)
         selectedRegionID = region.id
         didEdit = true
-        imageCache.removeAll()
+        imageCache.removeAllObjects()
     }
 
     // MARK: - Edición interactiva
@@ -553,7 +554,6 @@ final class SplitScanModel: ObservableObject {
         let clamped = clamp(rect)
         guard clamped.width >= 0.015, clamped.height >= 0.015 else { return }
         regions[index].rect = clamped
-        imageCache.removeAll()
     }
 
     func endInteractiveEdit() {
@@ -574,7 +574,7 @@ final class SplitScanModel: ObservableObject {
         redoStack.append(snapshot())
         regions = previous.regions
         selectedRegionID = previous.selected
-        imageCache.removeAll()
+        imageCache.removeAllObjects()
         refreshUndoState()
         didEdit = true
         normalizeDestination()
@@ -585,7 +585,7 @@ final class SplitScanModel: ObservableObject {
         undoStack.append(snapshot())
         regions = next.regions
         selectedRegionID = next.selected
-        imageCache.removeAll()
+        imageCache.removeAllObjects()
         refreshUndoState()
         didEdit = true
         normalizeDestination()
@@ -600,16 +600,20 @@ final class SplitScanModel: ObservableObject {
 
     func regionImage(_ region: SplitRegion, maxWidth: CGFloat = 320) -> NSImage? {
         let key = "\(region.id.uuidString)-\(region.rect.origin.x)-\(region.rect.origin.y)-\(region.rect.width)-\(region.rect.height)-\(region.rotation)-\(Int(maxWidth))"
-        if let cached = imageCache[key] { return cached }
+        if let cached = imageCache.object(forKey: key as NSString) { return cached }
         guard let preview = previewCGImage,
               let cropped = PDFService.crop(preview, normalizedRect: region.rect) else {
             return nil
         }
-        let result = region.rotation == 0
+        let rotated = region.rotation == 0
             ? cropped
             : (PDFService.rotate(cropped, degrees: region.rotation) ?? cropped)
+        let result = PDFService.scaled(
+            rotated,
+            maxPixelWidth: max(120, Int(maxWidth * 2))
+        ) ?? rotated
         let image = NSImage(cgImage: result, size: NSSize(width: result.width, height: result.height))
-        imageCache[key] = image
+        imageCache.setObject(image, forKey: key as NSString)
         return image
     }
 

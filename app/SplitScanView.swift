@@ -35,6 +35,13 @@ struct SplitScanView: View {
         .task {
             await split.start()
         }
+        .onExitCommand {
+            if addMode {
+                addMode = false
+            } else {
+                close()
+            }
+        }
         .onChange(of: split.phase) { phase in
             #if ESCANEAR_TESTING
             if phase == .ready,
@@ -84,7 +91,6 @@ struct SplitScanView: View {
                     .foregroundStyle(.secondary)
             }
             .buttonStyle(.borderless)
-            .keyboardShortcut(.cancelAction)
             .disabled(split.isApplying || split.phase == .scanning)
             .help("Cerrar y descartar este escaneo")
         }
@@ -130,6 +136,10 @@ struct SplitScanView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 if split.profile.format == .png, split.regions.count > 1 {
                     Text("El perfil PNG guarda una imagen por documento.")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                } else if split.profile.dpi >= 600 {
+                    Text(L10n.t("A %lld ppp, el escaneo completo puede tardar y ocupar bastante espacio.", split.profile.dpi))
                         .font(.caption)
                         .foregroundStyle(.orange)
                 }
@@ -256,7 +266,6 @@ struct SplitScanView: View {
             Button("Cancelar") {
                 close()
             }
-            .keyboardShortcut(.cancelAction)
             .disabled(split.phase == .scanning || split.isApplying)
 
             Button {
@@ -604,9 +613,8 @@ private struct SplitCanvas: View {
             }
         }
         .background(Color(nsColor: .windowBackgroundColor))
-        .onExitCommand {
-            if addMode {
-                addMode = false
+        .onChange(of: addMode) { enabled in
+            if !enabled {
                 addStart = nil
                 addCurrent = nil
             }
