@@ -31,8 +31,8 @@ docs/                Spanish/English documentation
 
 Output in `dist/`:
 
-- `OpenDeskScan v2.5.0.pkg`
-- `OpenDeskScan v2.5.0.zip`
+- `OpenDeskScan v2.6.0.pkg`
+- `OpenDeskScan v2.6.0.zip`
 
 The script builds `hp-ocr`, `hp-crop`, `hp-merge`, and the universal app (x86_64 + arm64, macOS 13+). It uses the prebuilt binaries in `vendor/` for HPLIP, net-snmp, and libjpeg-turbo.
 

@@ -247,6 +247,18 @@ struct StartView: View {
                 }
             }
 
+            HStack(spacing: 10) {
+                Button {
+                    model.requestSplitScan()
+                } label: {
+                    Label("Escanear y dividir…", systemImage: "rectangle.split.2x1")
+                }
+                Text("Varios tickets o varias páginas en una sola pasada.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+            }
+
             HStack(spacing: 8) {
                 Image(systemName: "lock.fill")
                     .font(.caption)

@@ -77,3 +77,62 @@ struct SavedView: View {
         .frame(width: 460)
     }
 }
+
+struct SavedBatchView: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var model: AppModel
+    var urls: [URL]
+
+    var body: some View {
+        VStack(spacing: 18) {
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: 54))
+                .foregroundStyle(.green)
+
+            VStack(spacing: 6) {
+                Text(urls.count == 1
+                    ? L10n.t("Documento guardado")
+                    : L10n.t("%lld documentos guardados", urls.count))
+                    .font(.title2.weight(.semibold))
+                Text(urls.count == 1
+                    ? L10n.t("Está en %@", AppPaths.scans.path)
+                    : L10n.t("Están en %@", AppPaths.scans.path))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            ScrollView {
+                VStack(spacing: 4) {
+                    ForEach(urls, id: \.path) { url in
+                        HStack(spacing: 10) {
+                            Image(systemName: url.pathExtension.lowercased() == "png" ? "photo" : "doc.richtext")
+                                .foregroundStyle(.tint)
+                                .frame(width: 18)
+                            Text(url.lastPathComponent)
+                                .font(.callout)
+                                .textSelection(.enabled)
+                            Spacer()
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 7))
+                    }
+                }
+            }
+            .frame(maxHeight: 320)
+
+            HStack {
+                Button("Mostrar en Finder") {
+                    model.showInFinder(urls)
+                }
+                Button("Cerrar") {
+                    dismiss()
+                }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(30)
+        .frame(width: 560)
+    }
+}

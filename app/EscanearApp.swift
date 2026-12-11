@@ -21,7 +21,7 @@ struct OpenDeskScanApp: App {
                     model.requestNewDocument()
                 }
                 .keyboardShortcut("n", modifiers: .command)
-                .disabled(model.session == nil)
+                .disabled(model.session == nil || model.activeSheet != nil)
             }
 
             CommandGroup(replacing: .saveItem) {
@@ -29,7 +29,7 @@ struct OpenDeskScanApp: App {
                     model.requestSave()
                 }
                 .keyboardShortcut("s", modifiers: .command)
-                .disabled(model.session == nil || (model.session?.pageCount ?? 0) == 0)
+                .disabled(model.session == nil || (model.session?.pageCount ?? 0) == 0 || model.activeSheet != nil)
             }
 
             CommandGroup(replacing: .undoRedo) {
@@ -37,13 +37,13 @@ struct OpenDeskScanApp: App {
                     model.undo()
                 }
                 .keyboardShortcut("z", modifiers: .command)
-                .disabled(model.session?.canUndo != true)
+                .disabled(!model.canUndo)
 
                 Button("Rehacer") {
                     model.redo()
                 }
                 .keyboardShortcut("z", modifiers: [.command, .shift])
-                .disabled(model.session?.canRedo != true)
+                .disabled(!model.canRedo)
             }
 
             CommandMenu("Impresora") {
@@ -75,26 +75,32 @@ struct OpenDeskScanApp: App {
                     model.requestScanPage()
                 }
                 .keyboardShortcut("r", modifiers: [.command, .shift])
-                .disabled(model.session == nil || model.session?.isScanning == true || model.session?.canAddPages == false)
+                .disabled(model.activeSheet != nil || model.session == nil || model.session?.isScanning == true || model.session?.canAddPages == false)
 
                 Button("Escanear página con opciones…") {
                     model.requestScanPageWithOptions()
                 }
-                .disabled(model.session == nil || model.session?.isScanning == true || model.session?.canAddPages == false)
+                .disabled(model.activeSheet != nil || model.session == nil || model.session?.isScanning == true || model.session?.canAddPages == false)
+
+                Button("Escanear y dividir…") {
+                    model.requestSplitScan()
+                }
+                .keyboardShortcut("e", modifiers: [.command, .option])
+                .disabled(model.activeSheet != nil || model.session?.isScanning == true || model.session?.canAddPages == false)
 
                 Button("Insertar página después de la actual") {
                     if let id = model.session?.selectedPageID {
                         model.requestScanPage(insertAfter: id)
                     }
                 }
-                .disabled(model.session == nil || model.session?.isScanning == true || model.session?.canAddPages == false)
+                .disabled(model.activeSheet != nil || model.session == nil || model.session?.isScanning == true || model.session?.canAddPages == false)
 
                 Button("Insertar página con opciones…") {
                     if let id = model.session?.selectedPageID {
                         model.requestScanPageWithOptions(insertAfter: id)
                     }
                 }
-                .disabled(model.session == nil || model.session?.isScanning == true || model.session?.canAddPages == false)
+                .disabled(model.activeSheet != nil || model.session == nil || model.session?.isScanning == true || model.session?.canAddPages == false)
 
                 Divider()
 
@@ -103,19 +109,19 @@ struct OpenDeskScanApp: App {
                         model.replacePage(id)
                     }
                 }
-                .disabled(model.session?.selectedPage == nil || model.session?.isScanning == true)
+                .disabled(model.activeSheet != nil || model.session?.selectedPage == nil || model.session?.isScanning == true)
 
                 Button("Rotar 90° a la izquierda") {
                     model.rotateSelected(degrees: -90)
                 }
                 .keyboardShortcut("[", modifiers: [.command, .option])
-                .disabled(model.session?.selectedPage == nil || model.session?.isScanning == true)
+                .disabled(model.activeSheet != nil || model.session?.selectedPage == nil || model.session?.isScanning == true)
 
                 Button("Rotar 90° a la derecha") {
                     model.rotateSelected(degrees: 90)
                 }
                 .keyboardShortcut("]", modifiers: [.command, .option])
-                .disabled(model.session?.selectedPage == nil || model.session?.isScanning == true)
+                .disabled(model.activeSheet != nil || model.session?.selectedPage == nil || model.session?.isScanning == true)
 
                 Button("Recortar página…") {
                     if let id = model.session?.selectedPageID {
@@ -123,7 +129,7 @@ struct OpenDeskScanApp: App {
                     }
                 }
                 .keyboardShortcut("k", modifiers: [.command, .shift])
-                .disabled(model.session?.selectedPage == nil || model.session?.isScanning == true)
+                .disabled(model.activeSheet != nil || model.session?.selectedPage == nil || model.session?.isScanning == true)
 
                 Divider()
 
@@ -131,18 +137,18 @@ struct OpenDeskScanApp: App {
                     model.moveSelected(by: -1)
                 }
                 .keyboardShortcut(.upArrow, modifiers: [.command, .option])
-                .disabled(model.session?.selectedPage == nil || model.session?.isScanning == true)
+                .disabled(model.activeSheet != nil || model.session?.selectedPage == nil || model.session?.isScanning == true)
 
                 Button("Mover página abajo") {
                     model.moveSelected(by: 1)
                 }
                 .keyboardShortcut(.downArrow, modifiers: [.command, .option])
-                .disabled(model.session?.selectedPage == nil || model.session?.isScanning == true)
+                .disabled(model.activeSheet != nil || model.session?.selectedPage == nil || model.session?.isScanning == true)
 
                 Button("Restablecer página") {
                     model.resetSelectedPage()
                 }
-                .disabled(model.session?.selectedPage?.isEdited != true || model.session?.isScanning == true)
+                .disabled(model.activeSheet != nil || model.session?.selectedPage?.isEdited != true || model.session?.isScanning == true)
 
                 Divider()
 
@@ -150,7 +156,7 @@ struct OpenDeskScanApp: App {
                     model.deleteSelectedPage()
                 }
                 .keyboardShortcut(.delete, modifiers: [])
-                .disabled(model.session?.selectedPage == nil || model.session?.isScanning == true)
+                .disabled(model.activeSheet != nil || model.session?.selectedPage == nil || model.session?.isScanning == true)
 
                 Divider()
 
@@ -158,12 +164,12 @@ struct OpenDeskScanApp: App {
                     model.requestFinalPreview()
                 }
                 .keyboardShortcut("p", modifiers: [.command, .shift])
-                .disabled(model.session == nil || (model.session?.pageCount ?? 0) == 0)
+                .disabled(model.activeSheet != nil || model.session == nil || (model.session?.pageCount ?? 0) == 0 || model.session?.isBatch == true)
 
                 Button("Cerrar documento") {
                     model.closeDocument()
                 }
-                .disabled(model.session == nil)
+                .disabled(model.activeSheet != nil || model.session == nil)
             }
 
             CommandGroup(after: .appInfo) {

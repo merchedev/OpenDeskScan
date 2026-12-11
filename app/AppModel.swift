@@ -17,6 +17,7 @@ final class AppModel: ObservableObject {
     @Published var isBusy = false
     @Published var busyMessage = ""
     @Published var scanFolderPath = ""
+    @Published var activeSplit: SplitScanModel?
 
     private let profileStore = ProfileStore()
     private let draftStore = DraftStore()
@@ -25,6 +26,7 @@ final class AppModel: ObservableObject {
     init() {
         migrateLegacyDefaultsIfNeeded()
         ScannerService.cleanupTemporaryLogs()
+        SplitScanModel.cleanupTemporaryDirectories()
         do {
             try AppPaths.ensureDirectories()
             scanFolderPath = AppPaths.scans.path
@@ -34,6 +36,19 @@ final class AppModel: ObservableObject {
             startupError = error.localizedDescription
         }
         reloadDrafts()
+
+        #if ESCANEAR_TESTING
+        if ProcessInfo.processInfo.environment["ESCANEAR_AUTOSTART_SPLIT"] == "1" {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                if self.profiles.isEmpty {
+                    let profile = ScanProfile(name: "Test", format: .pdf)
+                    self.profiles = [profile]
+                    self.selectedProfileID = profile.id
+                }
+                self.requestSplitScan()
+            }
+        }
+        #endif
     }
 
     /// Recupera los ajustes de la versión anterior (bundle ID antiguo).
@@ -201,6 +216,156 @@ final class AppModel: ObservableObject {
         activeSheet = .scan(insertAfter: insertAfter)
     }
 
+    func requestSplitScan() {
+        guard activeSheet == nil, activeSplit == nil else { return }
+
+        let profile: ScanProfile
+        let target: SplitScanTarget
+        if let current = session {
+            if current.pageCount == 0 {
+                // Un documento vacío no debe impedir crear documentos
+                // separados desde la revisión.
+                profile = current.profile
+                target = .newDocument
+                try? current.discardDraft()
+                self.session = nil
+                reloadDrafts()
+            } else {
+                guard !current.isScanning else { return }
+                guard current.canAddPages else {
+                    showError(AppError.message(L10n.t("Los documentos PNG solo pueden tener una imagen. Guarda esta y crea otro documento.")))
+                    return
+                }
+                guard current.profile.format != .png else {
+                    showError(AppError.message(L10n.t("El perfil PNG guarda una imagen por documento y no admite varias páginas. Empieza un documento nuevo desde la pantalla de inicio para dividir varios PNG.")))
+                    return
+                }
+                profile = current.profile
+                target = .existingDocument(current)
+            }
+        } else {
+            guard let selected = selectedProfile else {
+                showError(AppError.message(L10n.t("Crea un perfil de escaneo antes de empezar.")))
+                return
+            }
+            profile = selected
+            target = .newDocument
+        }
+
+        let split = SplitScanModel(profile: profile, target: target)
+        activeSplit = split
+        activeSheet = .splitScan
+    }
+
+    func cancelSplitScan() {
+        activeSplit?.cleanup()
+        activeSplit = nil
+        activeSheet = nil
+    }
+
+    func confirmSplitScan() async {
+        guard let split = activeSplit, split.canConfirm else { return }
+        split.isApplying = true
+        split.applyProgress = L10n.t("Preparando las páginas…")
+        defer {
+            split.isApplying = false
+            split.applyProgress = nil
+        }
+
+        let regions = split.regions.map { (rect: $0.rect, rotation: $0.rotation) }
+        do {
+            switch split.target {
+            case .existingDocument(let session):
+                guard let relative = split.sourceRelative else {
+                    throw AppError.message(L10n.t("No se encontró el escaneo de la división."))
+                }
+                let scanner = ScannerService(draftStore: draftStore)
+                let pages = try scanner.materializePages(
+                    documentID: session.document.id,
+                    profile: split.profile,
+                    sourceRelative: relative,
+                    regions: regions
+                ) { [weak split] message in
+                    split?.applyProgress = message
+                }
+                let groupID = session.isBatch ? session.selectedPage?.groupID : nil
+                session.addScannedPages(pages, groupID: groupID)
+                activeSplit = nil
+                activeSheet = nil
+
+            case .newDocument:
+                try createDocumentFromSplit(split, regions: regions)
+                split.cleanup()
+                activeSplit = nil
+                activeSheet = nil
+                #if ESCANEAR_TESTING
+                if ProcessInfo.processInfo.environment["ESCANEAR_AUTOSAVE_SPLIT"] == "1" {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                        self.requestSave()
+                    }
+                }
+                #endif
+            }
+        } catch {
+            showError(error)
+        }
+    }
+
+    private func createDocumentFromSplit(
+        _ split: SplitScanModel,
+        regions: [(rect: CGRect, rotation: Int)]
+    ) throws {
+        split.applyProgress = L10n.t("Creando el documento…")
+        let groups: [ScanGroup]? = split.destination == .separateDocuments
+            ? regions.indices.map { ScanGroup(title: L10n.t("Documento %lld", $0 + 1)) }
+            : nil
+        let document = ScanDocument(profile: split.profile, groups: groups)
+        let directory = try draftStore.createDraft(document)
+
+        do {
+            let copyDirectory = directory.appendingPathComponent("split/\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: copyDirectory, withIntermediateDirectories: true)
+            let targetSource = copyDirectory.appendingPathComponent("source.png")
+            try FileManager.default.copyItem(at: split.sourceURL, to: targetSource)
+            let relative = draftStore.relativePath(from: targetSource, documentID: document.id)
+
+            let session = DocumentSession(
+                document: document,
+                directory: directory,
+                draftStore: draftStore
+            )
+            let scanner = ScannerService(draftStore: draftStore)
+            var pages = try scanner.materializePages(
+                documentID: document.id,
+                profile: split.profile,
+                sourceRelative: relative,
+                regions: regions
+            ) { [weak split] message in
+                split?.applyProgress = message
+            }
+            if let groups {
+                for index in pages.indices {
+                    pages[index].groupID = groups[min(index, groups.count - 1)].id
+                }
+            }
+            session.addScannedPages(pages)
+            self.session = session
+        } catch {
+            try? draftStore.deleteDirectory(directory)
+            throw error
+        }
+    }
+
+    // MARK: - Deshacer global
+
+    var canUndo: Bool {
+        activeSplit?.canUndo ?? session?.canUndo ?? false
+    }
+
+    var canRedo: Bool {
+        activeSplit?.canRedo ?? session?.canRedo ?? false
+    }
+
     func performScan(paper: PaperSize, insertAfter: UUID?) {
         guard let session = session else { return }
         activeSheet = nil
@@ -335,11 +500,19 @@ final class AppModel: ObservableObject {
     }
 
     func undo() {
-        session?.undo()
+        if let activeSplit {
+            activeSplit.undo()
+        } else {
+            session?.undo()
+        }
     }
 
     func redo() {
-        session?.redo()
+        if let activeSplit {
+            activeSplit.redo()
+        } else {
+            session?.redo()
+        }
     }
 
     func movePage(_ pageID: UUID, to index: Int) {
@@ -360,18 +533,31 @@ final class AppModel: ObservableObject {
     func performSave() async {
         guard let session = session else { return }
         isBusy = true
-        busyMessage = L10n.t("Guardando el documento…")
+        busyMessage = session.isBatch
+            ? L10n.t("Guardando los documentos…")
+            : L10n.t("Guardando el documento…")
         defer {
             isBusy = false
             busyMessage = ""
         }
         do {
-            let url = try await session.save { [weak self] message in
-                self?.busyMessage = message
+            if session.isBatch {
+                let urls = try await session.saveAll { [weak self] message in
+                    self?.busyMessage = message
+                }
+                guard let first = urls.first else { return }
+                savedResult = SavedResult(url: first)
+                self.session = nil
+                reloadDrafts()
+                activeSheet = .savedBatch(urls)
+            } else {
+                let url = try await session.save { [weak self] message in
+                    self?.busyMessage = message
+                }
+                self.session = nil
+                reloadDrafts()
+                activeSheet = .saved(url)
             }
-            self.session = nil
-            reloadDrafts()
-            activeSheet = .saved(url)
         } catch {
             showError(error)
         }
@@ -386,26 +572,42 @@ final class AppModel: ObservableObject {
             return
         }
         if askConfirmation {
+            let message = session.isBatch
+                ? L10n.t("Se guardarán los documentos en %@ y se cerrará el lote.", AppPaths.scans.path)
+                : L10n.t("Se guardará el PDF en %@ y se cerrará el documento.", AppPaths.scans.path)
             guard confirm(
-                title: L10n.t("Guardar documento"),
-                message: L10n.t("Se guardará el PDF en %@ y se cerrará el documento.", AppPaths.scans.path),
+                title: session.isBatch ? L10n.t("Guardar lote") : L10n.t("Guardar documento"),
+                message: message,
                 confirmTitle: L10n.t("Guardar")
             ) else { return }
         }
         isBusy = true
-        busyMessage = L10n.t("Guardando el documento…")
+        busyMessage = session.isBatch
+            ? L10n.t("Guardando los documentos…")
+            : L10n.t("Guardando el documento…")
         defer {
             isBusy = false
             busyMessage = ""
         }
         do {
-            let url = try await session.save { [weak self] message in
-                self?.busyMessage = message
+            if session.isBatch {
+                let urls = try await session.saveAll { [weak self] message in
+                    self?.busyMessage = message
+                }
+                guard let first = urls.first else { return }
+                self.session = nil
+                reloadDrafts()
+                savedResult = SavedResult(url: first)
+                activeSheet = .savedBatch(urls)
+            } else {
+                let url = try await session.save { [weak self] message in
+                    self?.busyMessage = message
+                }
+                self.session = nil
+                reloadDrafts()
+                savedResult = SavedResult(url: url)
+                activeSheet = .saved(url)
             }
-            self.session = nil
-            reloadDrafts()
-            savedResult = SavedResult(url: url)
-            activeSheet = .saved(url)
         } catch {
             showError(error)
         }
@@ -413,6 +615,10 @@ final class AppModel: ObservableObject {
 
     func requestFinalPreview() {
         guard let session = session else { return }
+        if session.isBatch {
+            showError(AppError.message(L10n.t("En un lote cada documento se guarda por separado. Usa Guardar todo.")))
+            return
+        }
         isBusy = true
         busyMessage = L10n.t("Preparando la vista previa…")
         defer {
@@ -447,9 +653,12 @@ final class AppModel: ObservableObject {
     }
 
     func discardDraft(_ draft: DraftSummary) {
+        let message = draft.documentCount > 1
+            ? L10n.t("¿Descartar el lote de %lld documentos y %lld páginas? Esta acción no se puede deshacer.", draft.documentCount, draft.pageCount)
+            : L10n.t("¿Descartar el borrador de %lld páginas? Esta acción no se puede deshacer.", draft.pageCount)
         guard confirm(
             title: L10n.t("Descartar borrador"),
-            message: L10n.t("¿Descartar el borrador de %lld páginas? Esta acción no se puede deshacer.", draft.pageCount),
+            message: message,
             confirmTitle: L10n.t("Descartar")
         ) else { return }
         do {
@@ -556,6 +765,11 @@ final class AppModel: ObservableObject {
         AppPaths.revealInFinder(url)
     }
 
+    func showInFinder(_ urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        NSWorkspace.shared.activateFileViewerSelecting(urls)
+    }
+
     func showError(_ error: Error) {
         let alert = NSAlert()
         alert.messageText = L10n.t("No se pudo completar la operación")
@@ -593,6 +807,8 @@ enum ActiveSheet: Identifiable {
     case saveSummary
     case finalPreview(URL)
     case saved(URL)
+    case savedBatch([URL])
+    case splitScan
 
     var id: String {
         switch self {
@@ -607,6 +823,8 @@ enum ActiveSheet: Identifiable {
         case .saveSummary: return "save"
         case .finalPreview(let url): return "preview-\(url.path)"
         case .saved(let url): return "saved-\(url.path)"
+        case .savedBatch(let urls): return "saved-batch-\(urls.map(\.path).joined(separator: "|"))"
+        case .splitScan: return "split-scan"
         }
     }
 }

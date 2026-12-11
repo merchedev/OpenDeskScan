@@ -8,7 +8,7 @@
 
 **OpenDeskScan** es una app nativa para macOS para escanear y configurar por WiFi impresoras HP que ya no tienen driver oficial, empezando por la **HP Deskjet F4580**.
 
-Escanea por USB o WiFi, guarda PDF buscables con OCR, organiza perfiles y corrige las páginas antes de guardarlas. También puede crear la cola de impresión por IP con el driver incluido.
+Escanea por USB o WiFi, guarda PDF buscables con OCR, organiza perfiles y corrige las páginas antes de guardarlas. También puede escanear varios tickets o varias páginas en una sola pasada y separarlos en documentos, y crear la cola de impresión por IP con el driver incluido.
 
 > La app no está afiliada a HP ni a Apple. HP y Deskjet son marcas de HP.
 
@@ -18,8 +18,8 @@ Escanea por USB o WiFi, guarda PDF buscables con OCR, organiza perfiles y corrig
 
 Descarga la última versión desde **[Releases](https://github.com/merchedev/OpenDeskScan/releases/latest)**:
 
-- `OpenDeskScan v2.5.0.pkg` — instalador.
-- `OpenDeskScan v2.5.0.zip` — instalador + LEEME + desinstalador.
+- `OpenDeskScan.v2.6.0.pkg` — instalador.
+- `OpenDeskScan.v2.6.0.zip` — instalador + LEEME + desinstalador.
 
 1. Abre el `.pkg`.
 2. Si macOS lo bloquea por no estar notarizado: clic derecho sobre el `.pkg` > **Abrir** > **Abrir**.

@@ -114,6 +114,16 @@ enum OCRState: String, Codable {
 
 // MARK: - Página y documento
 
+struct ScanGroup: Identifiable, Codable, Equatable {
+    var id: UUID
+    var title: String
+
+    init(id: UUID = UUID(), title: String) {
+        self.id = id
+        self.title = title
+    }
+}
+
 struct ScanPage: Identifiable, Codable, Equatable {
     var id: UUID
     /// PDF original sin editar, relativo a la carpeta del borrador.
@@ -144,6 +154,9 @@ struct ScanPage: Identifiable, Codable, Equatable {
     var isEdited: Bool
     var ocrState: OCRState
     var dpi: Int
+    /// Documento (grupo) al que pertenece la página dentro de un lote.
+    /// `nil` en documentos normales y en borradores antiguos.
+    var groupID: UUID?
 
     init(
         id: UUID = UUID(),
@@ -163,7 +176,8 @@ struct ScanPage: Identifiable, Codable, Equatable {
         createdAt: Date = Date(),
         isEdited: Bool = false,
         ocrState: OCRState,
-        dpi: Int
+        dpi: Int,
+        groupID: UUID? = nil
     ) {
         self.id = id
         self.originalPDF = originalPDF
@@ -183,10 +197,28 @@ struct ScanPage: Identifiable, Codable, Equatable {
         self.isEdited = isEdited
         self.ocrState = ocrState
         self.dpi = dpi
+        self.groupID = groupID
     }
 
     var rotation: Int { rotationDegrees ?? 0 }
     var initialRotation: Int { initialRotationDegrees ?? 0 }
+
+    /// Una página creada dividiendo un escaneo se presenta como “Área
+    /// dividida” hasta que se edita; después usa el nombre normal del papel.
+    var isSplitArea: Bool {
+        paperSize == .free
+            && initialPaperSize == .free
+            && initialCropNormalized != nil
+            && !isEdited
+    }
+
+    var displayPaperName: String {
+        isSplitArea ? L10n.t("Área dividida") : paperSize.displayName
+    }
+
+    var displayPaperShortName: String {
+        isSplitArea ? L10n.t("Área dividida") : paperSize.shortName
+    }
 }
 
 struct ScanDocument: Identifiable, Codable, Equatable {
@@ -196,6 +228,9 @@ struct ScanDocument: Identifiable, Codable, Equatable {
     var profile: ScanProfile
     var pages: [ScanPage]
     var title: String
+    /// Grupos del lote. `nil` o vacío = documento normal de un solo archivo.
+    /// Es opcional para poder abrir borradores creados antes de esta versión.
+    var groups: [ScanGroup]?
 
     init(
         id: UUID = UUID(),
@@ -203,7 +238,8 @@ struct ScanDocument: Identifiable, Codable, Equatable {
         modifiedAt: Date = Date(),
         profile: ScanProfile,
         pages: [ScanPage] = [],
-        title: String = L10n.t("Documento sin título")
+        title: String = L10n.t("Documento sin título"),
+        groups: [ScanGroup]? = nil
     ) {
         self.id = id
         self.createdAt = createdAt
@@ -211,11 +247,31 @@ struct ScanDocument: Identifiable, Codable, Equatable {
         self.profile = profile
         self.pages = pages
         self.title = title
+        self.groups = groups
     }
 
     var isPNG: Bool { profile.format == .png }
     var pageCount: Int { pages.count }
     var canAddPages: Bool { !isPNG || pages.isEmpty }
+    var isBatch: Bool { !(groups ?? []).isEmpty }
+
+    var documentCount: Int {
+        guard isBatch, let groups else { return pages.isEmpty ? 0 : 1 }
+        let used = Set(pages.compactMap(\.groupID))
+        return groups.filter { used.contains($0.id) }.count
+    }
+}
+
+struct ScanPart: Identifiable {
+    var id: UUID
+    var group: ScanGroup?
+    var pages: [ScanPage]
+
+    var title: String {
+        group?.title ?? L10n.t("Documento")
+    }
+
+    var pageCount: Int { pages.count }
 }
 
 struct DraftSummary: Identifiable, Equatable {
@@ -223,6 +279,7 @@ struct DraftSummary: Identifiable, Equatable {
     var directory: URL
     var profileName: String
     var pageCount: Int
+    var documentCount: Int
     var modifiedAt: Date
     var sizeBytes: Int64
 

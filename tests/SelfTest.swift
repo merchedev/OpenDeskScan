@@ -1,4 +1,5 @@
 import Foundation
+import AppKit
 import PDFKit
 
 @main
@@ -27,6 +28,90 @@ struct SelfTest {
         let rotatedColor = pixelColor(in: rotated, x: 3, y: 0)
         precondition(rotatedColor == (255, 0, 0), "90° a la derecha debe llevar el rojo arriba a la derecha, no \(rotatedColor)")
         print("OK coordenadas de recorte y rotación")
+
+        // 0b. Detección de varias áreas y de una sola página.
+        let tickets = makeTicketsImage()
+        let ticketAnalysis = try ScanSplitAnalysis(image: tickets).unwrap("No se pudo analizar la imagen de tickets")
+        let ticketRegions = ticketAnalysis.proposedRegions()
+        precondition(ticketRegions.count == 4, "Deben detectarse 4 tickets, no \(ticketRegions.count)")
+        let singlePage = makeSinglePageImage()
+        let singleAnalysis = try ScanSplitAnalysis(image: singlePage).unwrap("No se pudo analizar la página única")
+        let singleRegions = singleAnalysis.proposedRegions()
+        precondition(singleRegions.count == 1, "Una página con párrafos no debe dividirse, no \(singleRegions.count) áreas")
+        print("OK detección de 4 áreas y de una página única")
+
+        // 0c. Añadir varias páginas se deshace en un solo paso.
+        let undoSession = try DocumentSession.create(profile: ScanProfile(name: "Autotest deshacer"))
+        defer { try? undoSession.discardDraft() }
+        let dummyPages = (0..<3).map { _ in
+            ScanPage(paperSize: .free, ocrState: .none, dpi: 72)
+        }
+        undoSession.addScannedPages(dummyPages)
+        precondition(undoSession.pageCount == 3, "Deben añadirse 3 páginas")
+        undoSession.undo()
+        precondition(undoSession.pageCount == 0, "Deshacer debe quitar las 3 páginas")
+        print("OK deshacer por lotes")
+
+        // 0d. Manifiestos antiguos sin grupos siguen abriéndose.
+        let legacyPage = ScanPage(derivedPDF: "pages/legacy/derived.pdf", paperSize: .free, ocrState: .none, dpi: 72)
+        let legacyDocument = ScanDocument(profile: ScanProfile(name: "Autotest legado"), pages: [legacyPage])
+        let legacyData = try JSONEncoder().encode(legacyDocument)
+        var legacyObject = try JSONSerialization.jsonObject(with: legacyData) as! [String: Any]
+        legacyObject.removeValue(forKey: "groups")
+        var legacyPages = legacyObject["pages"] as? [[String: Any]] ?? []
+        if !legacyPages.isEmpty {
+            legacyPages[0].removeValue(forKey: "groupID")
+            legacyObject["pages"] = legacyPages
+        }
+        let cleanedData = try JSONSerialization.data(withJSONObject: legacyObject)
+        let decoded = try JSONDecoder().decode(ScanDocument.self, from: cleanedData)
+        precondition(decoded.groups == nil, "Un manifiesto antiguo no debe tener grupos")
+        precondition(decoded.pages.first?.groupID == nil, "Una página antigua no debe tener grupo")
+        print("OK compatibilidad con borradores antiguos")
+
+        // 0e. Guardar un lote crea un archivo por grupo.
+        let batchProfile = ScanProfile(name: "Autotest lote", format: .pdf)
+        let firstGroup = ScanGroup(title: "Autotest lote 1")
+        let secondGroup = ScanGroup(title: "Autotest lote 2")
+        let batchID = UUID()
+        var batchPages: [ScanPage] = []
+        for (index, groupID) in [firstGroup.id, firstGroup.id, secondGroup.id].enumerated() {
+            let pageID = UUID()
+            let pageDirectory = AppPaths.draftDirectory(for: batchID)
+                .appendingPathComponent("pages/\(pageID.uuidString)", isDirectory: true)
+            try fm.createDirectory(at: pageDirectory, withIntermediateDirectories: true)
+            let pdfURL = pageDirectory.appendingPathComponent("derived.pdf")
+            try PDFService.makePDF(from: makeSolidImage(index: index), dpi: 72, to: pdfURL)
+            batchPages.append(
+                ScanPage(
+                    id: pageID,
+                    derivedPDF: "pages/\(pageID.uuidString)/derived.pdf",
+                    paperSize: .free,
+                    ocrState: .none,
+                    dpi: 72,
+                    groupID: groupID
+                )
+            )
+        }
+        let batchDocument = ScanDocument(
+            id: batchID,
+            profile: batchProfile,
+            pages: batchPages,
+            groups: [firstGroup, secondGroup]
+        )
+        let batchStore = DraftStore()
+        let batchDirectory = try batchStore.createDraft(batchDocument)
+        let batchSession = DocumentSession(
+            document: batchDocument,
+            directory: batchDirectory,
+            draftStore: batchStore
+        )
+        let savedBatch = try await batchSession.saveAll()
+        precondition(savedBatch.count == 2, "El lote debe guardar 2 archivos")
+        precondition(PDFService.pageCount(of: savedBatch[0]) == 2, "El primer documento debe tener 2 páginas")
+        precondition(PDFService.pageCount(of: savedBatch[1]) == 1, "El segundo documento debe tener 1 página")
+        precondition(!fm.fileExists(atPath: batchDirectory.path), "El borrador del lote debe eliminarse")
+        print("OK guardado de lote: \(savedBatch.map(\.lastPathComponent).joined(separator: ", "))")
 
         // 1. PDF + OCR + TXT, dos páginas, reordenadas.
         let profile = ScanProfile(name: "Autotest TXT", format: .pdfOCRTXT)
@@ -129,6 +214,79 @@ private func makeQuadrantImage() -> CGImage {
         shouldInterpolate: false,
         intent: .defaultIntent
     )!
+}
+
+private func makeSolidImage(index: Int) -> CGImage {
+    let colors: [(CGFloat, CGFloat, CGFloat)] = [
+        (0.85, 0.20, 0.20),
+        (0.20, 0.55, 0.85),
+        (0.25, 0.70, 0.35)
+    ]
+    let color = colors[index % colors.count]
+    let width = 240
+    let height = 320
+    let context = CGContext(
+        data: nil,
+        width: width,
+        height: height,
+        bitsPerComponent: 8,
+        bytesPerRow: 0,
+        space: CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    )!
+    context.setFillColor(NSColor.white.cgColor)
+    context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+    context.setFillColor(NSColor(calibratedRed: color.0, green: color.1, blue: color.2, alpha: 1).cgColor)
+    context.fill(CGRect(x: 30, y: 40, width: 180, height: 240))
+    return context.makeImage()!
+}
+
+private func makeDetectionCanvas(width: Int = 1800, height: Int = 1200) -> CGContext {
+    let context = CGContext(
+        data: nil,
+        width: width,
+        height: height,
+        bitsPerComponent: 8,
+        bytesPerRow: 0,
+        space: CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    )!
+    context.setFillColor(NSColor(calibratedWhite: 0.92, alpha: 1).cgColor)
+    context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+    return context
+}
+
+private func drawDetectionPaper(_ context: CGContext, rect: CGRect, lines: Int) {
+    context.setFillColor(NSColor.white.cgColor)
+    context.fill(rect)
+    context.setStrokeColor(NSColor(calibratedWhite: 0.75, alpha: 1).cgColor)
+    context.setLineWidth(2)
+    context.stroke(rect)
+    context.setFillColor(NSColor.black.cgColor)
+    let inset = rect.insetBy(dx: rect.width * 0.08, dy: rect.height * 0.10)
+    let lineHeight = max(3, rect.height * 0.018)
+    let gap = max(4, rect.height * 0.035)
+    for index in 0..<lines {
+        let y = inset.maxY - CGFloat(index) * (lineHeight + gap)
+        guard y > inset.minY + lineHeight else { break }
+        let width = inset.width * (index % 4 == 0 ? 0.65 : 0.9)
+        context.fill(CGRect(x: inset.minX, y: y, width: width, height: lineHeight))
+    }
+}
+
+private func makeTicketsImage() -> CGImage {
+    let context = makeDetectionCanvas()
+    drawDetectionPaper(context, rect: CGRect(x: 110, y: 90, width: 700, height: 480), lines: 12)
+    drawDetectionPaper(context, rect: CGRect(x: 990, y: 90, width: 700, height: 480), lines: 10)
+    drawDetectionPaper(context, rect: CGRect(x: 110, y: 640, width: 700, height: 480), lines: 9)
+    drawDetectionPaper(context, rect: CGRect(x: 990, y: 640, width: 700, height: 480), lines: 14)
+    return context.makeImage()!
+}
+
+private func makeSinglePageImage() -> CGImage {
+    let context = makeDetectionCanvas()
+    drawDetectionPaper(context, rect: CGRect(x: 260, y: 70, width: 1280, height: 1060), lines: 38)
+    return context.makeImage()!
 }
 
 private func pixelColor(in image: CGImage, x: Int, y: Int) -> (Int, Int, Int) {

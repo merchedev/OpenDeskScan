@@ -1,5 +1,22 @@
 # Changelog
 
+## v2.6.0 — 2026-12-11
+
+### Escanear y dividir
+- Nuevo flujo **Escanear y dividir…** para capturar toda la superficie del cristal y separarla en varias áreas.
+- Detección asistida de tickets, recibos y hojas colocadas a la vez, con corrección manual: mover, redimensionar, añadir, dividir, girar y ordenar.
+- Dos destinos: **Un documento** con varias páginas o **Documentos separados**, uno por área.
+- Los documentos separados se agrupan en un lote con títulos editables y se guardan con **Guardar todo**.
+- El OCR y los TXT se generan por documento dentro del lote.
+- Cada página conserva el escaneo completo, así que después se puede ampliar el recorte o restablecer el área original.
+- Los borradores guardan los grupos del lote y se recuperan como cualquier otro borrador.
+- Compatibilidad con perfiles PNG: una imagen por documento, con creación de documentos separados cuando hay varias áreas.
+
+### Detalles
+- Nuevo detector local con Vision y análisis de tinta; no envía imágenes a ninguna red.
+- La app enlaza el framework Vision del sistema. No hay cambios en los binarios vendor ni en HPLIP.
+- Todos los textos nuevos están en español e inglés.
+
 ## v2.5.0 — 2026-12-11
 
 Primera versión pública de **OpenDeskScan**, pensada para GitHub.

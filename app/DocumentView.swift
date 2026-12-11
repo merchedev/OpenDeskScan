@@ -20,12 +20,19 @@ struct DocumentView: View {
         }
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
-                Button {
-                    model.requestScanPage()
+                Menu {
+                    Button("Escanear una página al final") {
+                        model.requestScanPage()
+                    }
+                    Button("Escanear y dividir…") {
+                        model.requestSplitScan()
+                    }
                 } label: {
                     Label("Escanear", systemImage: "scanner")
+                } primaryAction: {
+                    model.requestScanPage()
                 }
-                .help("Escanear una página al final con tamaño automático")
+                .help("Escanear una página con tamaño automático")
                 .disabled(session.isScanning || !session.canAddPages)
 
                 Menu {
@@ -127,18 +134,18 @@ struct DocumentView: View {
                     Label("Vista final", systemImage: "eye")
                 }
                 .help("Ver el PDF final")
-                .disabled(session.pageCount == 0 || session.isScanning)
+                .disabled(session.pageCount == 0 || session.isScanning || session.isBatch)
 
                 Button {
                     model.requestSave()
                 } label: {
-                    Label("Guardar", systemImage: "square.and.arrow.down")
+                    Label(session.isBatch ? L10n.t("Guardar todo") : L10n.t("Guardar"), systemImage: "square.and.arrow.down")
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(session.pageCount == 0 || session.isScanning)
             }
         }
-        .navigationTitle(session.pageCount == 1 ? L10n.t("Documento — 1 página") : L10n.t("Documento — %lld páginas", session.pageCount))
+        .navigationTitle(session.navigationTitle)
     }
 }
 
@@ -151,11 +158,16 @@ private struct PageSidebar: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text("Páginas")
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(session.isBatch ? L10n.t("Documentos") : L10n.t("Páginas"))
                     .font(.headline)
-                Text("\(session.pageCount)")
+                Text(session.isBatch ? "\(session.documentCount)" : "\(session.pageCount)")
                     .foregroundStyle(.secondary)
+                if session.isBatch {
+                    Text(L10n.t("· %lld páginas", session.pageCount))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 Spacer()
                 Button {
                     model.requestScanPage()
@@ -173,17 +185,55 @@ private struct PageSidebar: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: 8) {
-                        ForEach(Array(session.pages.enumerated()), id: \.element.id) { index, page in
-                            PageRow(
-                                page: page,
-                                index: index,
-                                isSelected: session.selectedPageID == page.id,
-                                url: session.pageURL(page),
-                                onSelect: { session.selectPage(page.id) },
-                                draggingID: $draggingID,
-                                session: session
-                            )
-                            .id(page.id)
+                        if session.isBatch {
+                            ForEach(Array(session.parts.enumerated()), id: \.element.id) { partIndex, part in
+                                if !part.pages.isEmpty {
+                                    DocumentGroupHeader(
+                                        group: part.group,
+                                        title: part.title,
+                                        pageCount: part.pageCount,
+                                        color: DocumentGroupPalette.color(partIndex),
+                                        session: session,
+                                        model: model
+                                    )
+                                    ForEach(Array(part.pages.enumerated()), id: \.element.id) { localIndex, page in
+                                        let globalIndex = session.pages.firstIndex(where: { $0.id == page.id }) ?? 0
+                                        PageRow(
+                                            page: page,
+                                            index: globalIndex,
+                                            localIndex: localIndex,
+                                            isSelected: session.selectedPageID == page.id,
+                                            url: session.pageURL(page),
+                                            onSelect: { session.selectPage(page.id) },
+                                            draggingID: $draggingID,
+                                            session: session,
+                                            groupID: part.group?.id,
+                                            groupColor: DocumentGroupPalette.color(partIndex),
+                                            isFirstInGroup: localIndex == 0,
+                                            isLastInGroup: localIndex == part.pages.count - 1
+                                        )
+                                        .id(page.id)
+                                    }
+                                }
+                            }
+                        } else {
+                            ForEach(Array(session.pages.enumerated()), id: \.element.id) { index, page in
+                                PageRow(
+                                    page: page,
+                                    index: index,
+                                    localIndex: index,
+                                    isSelected: session.selectedPageID == page.id,
+                                    url: session.pageURL(page),
+                                    onSelect: { session.selectPage(page.id) },
+                                    draggingID: $draggingID,
+                                    session: session,
+                                    groupID: nil,
+                                    groupColor: nil,
+                                    isFirstInGroup: index == 0,
+                                    isLastInGroup: index == session.pageCount - 1
+                                )
+                                .id(page.id)
+                            }
                         }
                     }
                     .padding(.horizontal, 10)
@@ -236,6 +286,13 @@ private struct PageSidebar: View {
                 .buttonStyle(.link)
                 .font(.caption)
                 .disabled(session.isScanning || !session.canAddPages)
+
+                Button(session.isBatch ? L10n.t("Añadir páginas y dividir…") : L10n.t("Escanear y dividir…")) {
+                    model.requestSplitScan()
+                }
+                .buttonStyle(.link)
+                .font(.caption)
+                .disabled(session.isScanning || !session.canAddPages)
             }
             .controlSize(.small)
             .padding(10)
@@ -244,32 +301,107 @@ private struct PageSidebar: View {
     }
 }
 
+private struct DocumentGroupHeader: View {
+    var group: ScanGroup?
+    var title: String
+    var pageCount: Int
+    var color: Color
+    var session: DocumentSession
+    var model: AppModel
+
+    var body: some View {
+        HStack(spacing: 7) {
+            RoundedRectangle(cornerRadius: 2)
+                .fill(color)
+                .frame(width: 7, height: 16)
+            Text(title)
+                .font(.callout.weight(.semibold))
+                .lineLimit(1)
+            Text("\(pageCount)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Spacer()
+            if let group {
+                Menu {
+                    Button("Renombrar…") {
+                        rename(group)
+                    }
+                    Divider()
+                    Button("Eliminar documento…", role: .destructive) {
+                        delete(group)
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .foregroundStyle(.secondary)
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.top, 6)
+        .padding(.bottom, 1)
+    }
+
+    @MainActor
+    private func rename(_ group: ScanGroup) {
+        let alert = NSAlert()
+        alert.messageText = L10n.t("Renombrar documento")
+        alert.informativeText = L10n.t("Este nombre se usará para el archivo al guardar el lote.")
+        alert.addButton(withTitle: L10n.t("Guardar"))
+        alert.addButton(withTitle: L10n.t("Cancelar"))
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+        field.stringValue = group.title
+        alert.accessoryView = field
+        alert.window.initialFirstResponder = field
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        session.renameGroup(group.id, title: field.stringValue)
+    }
+
+    @MainActor
+    private func delete(_ group: ScanGroup) {
+        guard model.confirm(
+            title: L10n.t("Eliminar documento"),
+            message: L10n.t("Se eliminarán sus %lld páginas del lote. Podrás deshacerlo mientras el borrador esté abierto.", pageCount),
+            confirmTitle: L10n.t("Eliminar")
+        ) else { return }
+        session.deleteGroup(group.id)
+    }
+}
+
 private struct PageRow: View {
     var page: ScanPage
     var index: Int
+    var localIndex: Int
     var isSelected: Bool
     var url: URL?
     var onSelect: () -> Void
     @Binding var draggingID: UUID?
     @ObservedObject var session: DocumentSession
+    var groupID: UUID?
+    var groupColor: Color?
+    var isFirstInGroup: Bool
+    var isLastInGroup: Bool
+
+    private var accent: Color { groupColor ?? .accentColor }
 
     var body: some View {
         HStack(spacing: 10) {
             ZStack(alignment: .topLeading) {
-                PageThumbnailImage(url: url, size: CGSize(width: 82, height: 108))
-                Text("\(index + 1)")
+                PageThumbnailImage(url: url, size: CGSize(width: 78, height: 102))
+                Text("\(localIndex + 1)")
                     .font(.caption2.weight(.bold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 5)
                     .padding(.vertical, 2)
-                    .background(Color.accentColor, in: Capsule())
+                    .background(accent, in: Capsule())
                     .padding(4)
             }
 
             VStack(alignment: .leading, spacing: 3) {
-                Text(L10n.t("Página %lld", index + 1))
+                Text(L10n.t("Página %lld", localIndex + 1))
                     .font(.callout.weight(.medium))
-                Text(page.paperSize.shortName)
+                Text(page.displayPaperShortName)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 if page.isEdited {
@@ -291,11 +423,11 @@ private struct PageRow: View {
         .padding(7)
         .background(
             RoundedRectangle(cornerRadius: 8)
-                .fill(isSelected ? Color.accentColor.opacity(0.16) : Color.clear)
+                .fill(isSelected ? accent.opacity(0.16) : Color.clear)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 8)
-                .strokeBorder(isSelected ? Color.accentColor.opacity(0.55) : Color.clear, lineWidth: 1)
+                .strokeBorder(isSelected ? accent.opacity(0.55) : Color.clear, lineWidth: 1)
         )
         .contentShape(Rectangle())
         .onTapGesture(perform: onSelect)
@@ -308,26 +440,27 @@ private struct PageRow: View {
             delegate: PageDropDelegate(
                 targetIndex: index,
                 draggingID: $draggingID,
-                session: session
+                session: session,
+                allowedGroupID: groupID
             )
         )
         .contextMenu {
             Button("Mover al principio") {
                 session.movePage(page.id, to: 0)
             }
-            .disabled(index == 0)
+            .disabled(isFirstInGroup)
             Button("Mover arriba") {
                 session.movePage(page.id, to: index - 1)
             }
-            .disabled(index == 0)
+            .disabled(isFirstInGroup)
             Button("Mover abajo") {
                 session.movePage(page.id, to: index + 1)
             }
-            .disabled(index >= session.pageCount - 1)
+            .disabled(isLastInGroup)
             Button("Mover al final") {
                 session.movePage(page.id, to: session.pageCount - 1)
             }
-            .disabled(index >= session.pageCount - 1)
+            .disabled(isLastInGroup)
             Divider()
             Button("Reemplazar…") {
                 AppModel.shared.replacePage(page.id)
@@ -354,6 +487,7 @@ private struct PageDropDelegate: DropDelegate {
     var targetIndex: Int
     @Binding var draggingID: UUID?
     var session: DocumentSession
+    var allowedGroupID: UUID?
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
         DropProposal(operation: .move)
@@ -361,6 +495,12 @@ private struct PageDropDelegate: DropDelegate {
 
     func performDrop(info: DropInfo) -> Bool {
         guard let id = draggingID else { return false }
+        if let allowedGroupID,
+           let page = session.pages.first(where: { $0.id == id }),
+           page.groupID != allowedGroupID {
+            draggingID = nil
+            return false
+        }
         session.movePage(id, to: targetIndex)
         draggingID = nil
         return true
@@ -417,12 +557,12 @@ private struct PageCanvas: View {
             }
         }
         .overlay(alignment: .topLeading) {
-            if let page = session.selectedPage, let number = session.currentPageNumber {
+            if let page = session.selectedPage {
                 HStack(spacing: 8) {
-                    Text("Página \(number)")
+                    Text(session.currentLocationTitle)
                     Text("·")
                         .foregroundStyle(.tertiary)
-                    Text(page.paperSize.shortName)
+                    Text(page.displayPaperShortName)
                     if page.isEdited {
                         Text("Editada")
                             .foregroundStyle(.orange)
@@ -447,8 +587,8 @@ private struct PageInspector: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                if let page = session.selectedPage, let number = session.currentPageNumber {
-                    pageHeader(page, number: number)
+                if let page = session.selectedPage {
+                    pageHeader(page)
                     pageInfo(page)
                     Divider()
                     pageActions(page)
@@ -461,10 +601,10 @@ private struct PageInspector: View {
         .background(Color(nsColor: .underPageBackgroundColor))
     }
 
-    private func pageHeader(_ page: ScanPage, number: Int) -> some View {
+    private func pageHeader(_ page: ScanPage) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("Página \(number)")
+                Text(session.currentLocationTitle)
                     .font(.title3.weight(.semibold))
                 Spacer()
                 if page.isEdited {
@@ -473,7 +613,9 @@ private struct PageInspector: View {
                         .foregroundStyle(.orange)
                 }
             }
-            Text(L10n.t("%lld páginas en el documento", session.pageCount))
+            Text(session.isBatch
+                ? L10n.t("%lld documentos · %lld páginas en el lote", session.documentCount, session.pageCount)
+                : L10n.t("%lld páginas en el documento", session.pageCount))
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -481,7 +623,7 @@ private struct PageInspector: View {
 
     private func pageInfo(_ page: ScanPage) -> some View {
         VStack(spacing: 8) {
-            InfoRow(label: L10n.t("Papel"), value: page.paperSize.displayName)
+            InfoRow(label: L10n.t("Papel"), value: page.displayPaperName)
             InfoRow(label: L10n.t("Resolución"), value: L10n.t("%lld ppp", page.dpi))
             InfoRow(label: L10n.t("Formato"), value: session.profile.format.displayName)
             InfoRow(label: L10n.t("OCR"), value: ocrText(page.ocrState))
@@ -569,6 +711,17 @@ private struct PageInspector: View {
 
             Divider()
 
+            if session.isBatch {
+                Button {
+                    model.requestSave()
+                } label: {
+                    Label("Guardar todo", systemImage: "square.and.arrow.down")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(session.pageCount == 0 || session.isScanning)
+            }
+
             Button(role: .destructive) {
                 model.deleteSelectedPage()
             } label: {
@@ -582,9 +735,12 @@ private struct PageInspector: View {
 
     private var documentInfo: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Documento")
+            Text(session.isBatch ? L10n.t("Lote") : L10n.t("Documento"))
                 .font(.title3.weight(.semibold))
             ProfileBadge(profile: session.profile)
+            if session.isBatch {
+                InfoRow(label: L10n.t("Documentos"), value: "\(session.documentCount)")
+            }
             InfoRow(label: L10n.t("Páginas"), value: "\(session.pageCount)")
             InfoRow(label: L10n.t("Tamaño"), value: ByteCountFormatter.string(fromByteCount: session.draftSize, countStyle: .file))
             InfoRow(label: L10n.t("Creado"), value: session.document.createdAt.formatted(date: .abbreviated, time: .shortened))
@@ -597,12 +753,12 @@ private struct PageInspector: View {
                 Label("Ver PDF final", systemImage: "eye")
                     .frame(maxWidth: .infinity)
             }
-            .disabled(session.pageCount == 0)
+            .disabled(session.pageCount == 0 || session.isBatch)
 
             Button {
                 model.requestSave()
             } label: {
-                Label("Guardar documento", systemImage: "square.and.arrow.down")
+                Label(session.isBatch ? L10n.t("Guardar todo") : L10n.t("Guardar documento"), systemImage: "square.and.arrow.down")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)

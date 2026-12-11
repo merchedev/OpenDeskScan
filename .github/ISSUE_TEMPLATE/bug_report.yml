@@ -14,7 +14,7 @@ body:
     id: version
     attributes:
       label: OpenDeskScan version
-      placeholder: "2.5.0"
+      placeholder: "2.6.0"
     validations:
       required: true
 

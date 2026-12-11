@@ -1,6 +1,14 @@
 import SwiftUI
 import AppKit
 
+enum DocumentGroupPalette {
+    static let colors: [Color] = [.blue, .green, .orange, .purple, .pink, .teal, .indigo, .red]
+
+    static func color(_ index: Int) -> Color {
+        colors[index % colors.count]
+    }
+}
+
 struct AppMark: View {
     var size: CGFloat = 74
 
@@ -123,9 +131,7 @@ struct DraftCard: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(draft.profileName)
                     .font(.headline)
-                Text(draft.pageCount == 1
-                    ? L10n.t("%lld página · %@ · %@", draft.pageCount, draft.sizeText, draft.modifiedAt.formatted(date: .abbreviated, time: .shortened))
-                    : L10n.t("%lld páginas · %@ · %@", draft.pageCount, draft.sizeText, draft.modifiedAt.formatted(date: .abbreviated, time: .shortened)))
+                Text(draftDescription)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -148,6 +154,21 @@ struct DraftCard: View {
             RoundedRectangle(cornerRadius: 12)
                 .strokeBorder(Color(nsColor: .separatorColor).opacity(0.5))
         )
+    }
+
+    private var draftDescription: String {
+        if draft.documentCount > 1 {
+            return L10n.t(
+                "%lld documentos · %lld páginas · %@ · %@",
+                draft.documentCount,
+                draft.pageCount,
+                draft.sizeText,
+                draft.modifiedAt.formatted(date: .abbreviated, time: .shortened)
+            )
+        }
+        return draft.pageCount == 1
+            ? L10n.t("%lld página · %@ · %@", draft.pageCount, draft.sizeText, draft.modifiedAt.formatted(date: .abbreviated, time: .shortened))
+            : L10n.t("%lld páginas · %@ · %@", draft.pageCount, draft.sizeText, draft.modifiedAt.formatted(date: .abbreviated, time: .shortened))
     }
 }
 
@@ -179,7 +200,15 @@ struct StatusBarView: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            Label(session.pageCount == 1 ? L10n.t("1 página") : L10n.t("%lld páginas", session.pageCount), systemImage: "doc.on.doc")
+            if session.isBatch {
+                Label(session.documentCount == 1 ? L10n.t("1 documento") : L10n.t("%lld documentos", session.documentCount), systemImage: "doc.on.doc")
+                Text("·")
+                    .foregroundStyle(.tertiary)
+                Text(session.pageCount == 1 ? L10n.t("1 página") : L10n.t("%lld páginas", session.pageCount))
+                    .foregroundStyle(.secondary)
+            } else {
+                Label(session.pageCount == 1 ? L10n.t("1 página") : L10n.t("%lld páginas", session.pageCount), systemImage: "doc.on.doc")
+            }
             Text("·")
                 .foregroundStyle(.tertiary)
             Text(ByteCountFormatter.string(fromByteCount: session.draftSize, countStyle: .file))
@@ -197,7 +226,7 @@ struct StatusBarView: View {
             }
             Spacer()
             if let page = session.selectedPage {
-                Text(L10n.t("Página %lld · %@ · %lld ppp", session.currentPageNumber ?? 0, page.paperSize.shortName, page.dpi))
+                Text(L10n.t("%@ · %@ · %lld ppp", session.currentLocationTitle, page.displayPaperShortName, page.dpi))
                     .foregroundStyle(.secondary)
             }
         }

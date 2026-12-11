@@ -81,6 +81,109 @@ final class ScannerService {
         )
     }
 
+    /// Escanea todo el cristal sin recortar. Se usa para revisar varias áreas
+    /// en una sola pasada.
+    func scanFullPlaten(
+        to sourceURL: URL,
+        profile: ScanProfile,
+        progress: ((String) -> Void)? = nil
+    ) async throws {
+        let directory = sourceURL.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try? FileManager.default.removeItem(at: sourceURL)
+
+        progress?(L10n.t("Escaneando toda la superficie a %lld ppp…", profile.dpi))
+        let scanResult = try await run(
+            tools.scan,
+            arguments: try scanArguments(mode: profile.color.rawValue, dpi: profile.dpi, output: sourceURL)
+        )
+        guard scanResult.status == 0, FileManager.default.fileExists(atPath: sourceURL.path) else {
+            throw AppError.tool("hp-scan", scanResult.status, scanResult.output)
+        }
+        guard PDFService.imagePixelSize(at: sourceURL) != nil else {
+            throw AppError.message(L10n.t("No se pudo leer la imagen escaneada."))
+        }
+    }
+
+    /// Convierte un área del escaneo completo en una página normal: conserva
+    /// el PNG completo para poder ampliar el recorte o restablecerlo después.
+    func makeSplitPage(
+        documentID: UUID,
+        profile: ScanProfile,
+        sourceRelative: String,
+        region: CGRect,
+        rotation: Int,
+        progress: ((String) -> Void)? = nil
+    ) throws -> ScanPage {
+        let crop = clampedCrop(region)
+        guard crop.width >= 0.01, crop.height >= 0.01 else {
+            throw AppError.message(L10n.t("El área seleccionada es demasiado pequeña."))
+        }
+
+        let angle = normalizedDegrees(rotation)
+        let rotated = rotatedCrop(crop, by: angle) ?? crop
+        let stored = storedCropRect(rotated)
+        let pageID = UUID()
+        let page = ScanPage(
+            id: pageID,
+            sourceImage: sourceRelative,
+            rotationDegrees: angle,
+            cropNormalized: stored,
+            initialCropNormalized: stored,
+            initialRotationDegrees: angle,
+            initialPaperSize: .free,
+            paperSize: .free,
+            isEdited: false,
+            ocrState: profile.format.usesOCR ? .pending : .none,
+            dpi: profile.dpi
+        )
+
+        progress?(L10n.t("Preparando el área…"))
+        let pageDirectory = draftStore.pageDirectory(documentID: documentID, pageID: pageID)
+        try FileManager.default.createDirectory(at: pageDirectory, withIntermediateDirectories: true)
+        let document = ScanDocument(id: documentID, profile: profile)
+        return try renderEditedPage(
+            document: document,
+            page: page,
+            rotation: angle,
+            crop: stored ?? PDFService.fullCrop,
+            paperSize: .free,
+            isEdited: false
+        )
+    }
+
+    /// Crea todas las páginas de una división. Si una falla, elimina las
+    /// páginas ya creadas para no dejar restos en el borrador.
+    func materializePages(
+        documentID: UUID,
+        profile: ScanProfile,
+        sourceRelative: String,
+        regions: [(rect: CGRect, rotation: Int)],
+        progress: ((String) -> Void)? = nil
+    ) throws -> [ScanPage] {
+        var created: [ScanPage] = []
+        do {
+            for (index, region) in regions.enumerated() {
+                progress?(L10n.t("Preparando la página %lld de %lld…", index + 1, regions.count))
+                let page = try makeSplitPage(
+                    documentID: documentID,
+                    profile: profile,
+                    sourceRelative: sourceRelative,
+                    region: region.rect,
+                    rotation: region.rotation
+                )
+                created.append(page)
+            }
+            return created
+        } catch {
+            for page in created {
+                let pageDirectory = draftStore.pageDirectory(documentID: documentID, pageID: page.id)
+                try? FileManager.default.removeItem(at: pageDirectory)
+            }
+            throw error
+        }
+    }
+
     // MARK: - Crear página PDF
 
     private func makePDFPage(

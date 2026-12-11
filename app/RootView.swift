@@ -93,6 +93,16 @@ struct RootView: View {
 
         case .saved(let url):
             SavedView(url: url)
+
+        case .savedBatch(let urls):
+            SavedBatchView(urls: urls)
+
+        case .splitScan:
+            if let split = model.activeSplit {
+                SplitScanView(split: split)
+            } else {
+                missingSessionView
+            }
         }
     }
 

@@ -58,7 +58,9 @@ Genera el archivo:
 
 ```bash
 cd dist
-shasum -a 256 "OpenDeskScan v2.5.0.pkg" "OpenDeskScan v2.5.0.zip" > SHA256SUMS.txt
+cp "OpenDeskScan v2.6.0.pkg" "OpenDeskScan.v2.6.0.pkg"
+cp "OpenDeskScan v2.6.0.zip" "OpenDeskScan.v2.6.0.zip"
+shasum -a 256 "OpenDeskScan.v2.6.0.pkg" "OpenDeskScan.v2.6.0.zip" > SHA256SUMS.txt
 ```
 
 Adjunta `SHA256SUMS.txt` a la release. El usuario puede comprobarlo con:

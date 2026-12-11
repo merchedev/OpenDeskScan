@@ -63,6 +63,7 @@ final class DraftStore {
                     directory: item,
                     profileName: document.profile.name,
                     pageCount: document.pages.count,
+                    documentCount: document.documentCount,
                     modifiedAt: document.modifiedAt,
                     sizeBytes: size(of: item)
                 )

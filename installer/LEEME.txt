@@ -1,9 +1,9 @@
-OpenDeskScan — Instalador para macOS (v2.5.0)
+OpenDeskScan — Instalador para macOS (v2.6.0)
 ==============================================
 
 Contenido
 ---------
-- OpenDeskScan v2.5.0.pkg ............... Instalador de la app y del driver
+- OpenDeskScan v2.6.0.pkg ............... Instalador de la app y del driver
 - LEEME - OpenDeskScan.txt .............. Este archivo
 - README - OpenDeskScan.txt ............. Instrucciones en inglés
 - Desinstalar OpenDeskScan.command ...... Desinstalador en español
@@ -19,7 +19,7 @@ Requisitos
 
 Instalación
 -----------
-1. Haz doble clic en "OpenDeskScan v2.5.0.pkg".
+1. Haz doble clic en "OpenDeskScan v2.6.0.pkg".
 2. Si macOS bloquea el instalador por no estar notarizado:
    clic derecho > Abrir > Abrir.
 3. Escribe la contraseña de administrador.

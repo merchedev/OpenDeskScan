@@ -46,6 +46,7 @@ for arch in x86_64 arm64; do
     echo "==> Compilando la app ($arch)..."
     swiftc -O -swift-version 5 -sdk "$SDK" -target "$arch-apple-macos13.0" \
         -framework SwiftUI -framework AppKit -framework PDFKit -framework UniformTypeIdentifiers \
+        -framework Vision \
         -o "$BUILD/OpenDeskScan-$arch" "${APP_SOURCES[@]}"
 done
 lipo -create "$BUILD/OpenDeskScan-x86_64" "$BUILD/OpenDeskScan-arm64" -output "$APP/Contents/MacOS/$APP_NAME"

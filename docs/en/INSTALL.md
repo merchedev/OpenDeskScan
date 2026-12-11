@@ -14,7 +14,7 @@ Homebrew, HP Smart, and HP drivers are not required.
 
 ## Install
 
-1. Download `OpenDeskScan v2.5.0.pkg` from the releases page.
+1. Download `OpenDeskScan.v2.6.0.pkg` from the releases page.
 2. Double-click the `.pkg`.
 3. If macOS blocks it because it is from an unidentified developer:
    - Right-click the `.pkg`.

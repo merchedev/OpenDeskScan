@@ -22,6 +22,7 @@ final class DocumentSession: ObservableObject {
 
     private struct Snapshot {
         var pages: [ScanPage]
+        var groups: [ScanGroup]?
         var selectedPageID: UUID?
     }
 
@@ -57,10 +58,67 @@ final class DocumentSession: ObservableObject {
     var pageCount: Int { document.pages.count }
     var profile: ScanProfile { document.profile }
     var canAddPages: Bool { document.canAddPages }
+    var isBatch: Bool { document.isBatch }
+    var documentCount: Int { document.documentCount }
+
+    /// Páginas agrupadas por documento. En un documento normal hay una sola
+    /// parte con `group == nil`.
+    var parts: [ScanPart] {
+        guard let groups = document.groups, !groups.isEmpty else {
+            return [ScanPart(id: document.id, group: nil, pages: document.pages)]
+        }
+        let valid = Set(groups.map(\.id))
+        var result = groups.map { group in
+            ScanPart(
+                id: group.id,
+                group: group,
+                pages: document.pages.filter { $0.groupID == group.id }
+            )
+        }
+        // Páginas antiguas o con un grupo perdido no deben desaparecer.
+        let orphans = document.pages.filter {
+            guard let groupID = $0.groupID else { return true }
+            return !valid.contains(groupID)
+        }
+        if !orphans.isEmpty {
+            result.append(
+                ScanPart(id: document.id, group: nil, pages: orphans)
+            )
+        }
+        return result
+    }
 
     var selectedPage: ScanPage? {
         guard let id = selectedPageID else { return nil }
         return document.pages.first { $0.id == id }
+    }
+
+    var currentPart: ScanPart? {
+        guard let id = selectedPageID else { return nil }
+        return parts.first { part in part.pages.contains { $0.id == id } }
+    }
+
+    var currentPageInPart: Int? {
+        guard let id = selectedPageID, let part = currentPart else { return nil }
+        return part.pages.firstIndex { $0.id == id }.map { $0 + 1 }
+    }
+
+    var currentLocationTitle: String {
+        if isBatch, let part = currentPart, let number = currentPageInPart {
+            return L10n.t("%@ · Página %lld", part.title, number)
+        }
+        return L10n.t("Página %lld", currentPageNumber ?? 0)
+    }
+
+    var navigationTitle: String {
+        if isBatch {
+            return documentCount == 1
+                ? L10n.t("Lote — 1 documento · %lld páginas", pageCount)
+                : L10n.t("Lote — %lld documentos · %lld páginas", documentCount, pageCount)
+        }
+        return pageCount == 1
+            ? L10n.t("Documento — 1 página")
+            : L10n.t("Documento — %lld páginas", pageCount)
     }
 
     var selectedPageIndex: Int? {
@@ -75,6 +133,39 @@ final class DocumentSession: ObservableObject {
 
     func selectPage(_ id: UUID?) {
         selectedPageID = id
+    }
+
+    func groupTitle(for page: ScanPage) -> String? {
+        guard let groupID = page.groupID,
+              let group = document.groups?.first(where: { $0.id == groupID }) else {
+            return nil
+        }
+        return group.title
+    }
+
+    func renameGroup(_ id: UUID, title: String) {
+        guard var groups = document.groups,
+              let index = groups.firstIndex(where: { $0.id == id }) else { return }
+        groups[index].title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        document.groups = groups
+        touch()
+        autosave()
+    }
+
+    func deleteGroup(_ id: UUID) {
+        guard let groups = document.groups,
+              let index = groups.firstIndex(where: { $0.id == id }) else { return }
+        pushUndo()
+        let removedIDs = document.pages.filter { $0.groupID == id }.map(\.id)
+        document.pages.removeAll { $0.groupID == id }
+        var updated = groups
+        updated.remove(at: index)
+        document.groups = updated.isEmpty ? nil : updated
+        if let selectedPageID, removedIDs.contains(selectedPageID) {
+            self.selectedPageID = document.pages.first?.id
+        }
+        touch()
+        autosave()
     }
 
     func pageURL(_ page: ScanPage) -> URL? {
@@ -142,14 +233,53 @@ final class DocumentSession: ObservableObject {
             self?.scanProgress = message
         }
 
+        let targetGroup: UUID?
+        if let anchor = insertAfter,
+           let anchorPage = document.pages.first(where: { $0.id == anchor }) {
+            targetGroup = anchorPage.groupID
+        } else if isBatch {
+            targetGroup = selectedPage?.groupID ?? document.groups?.first?.id
+        } else {
+            targetGroup = nil
+        }
+        addScannedPages([page], groupID: targetGroup, insertAfter: insertAfter)
+    }
+
+    /// Añade varias páginas con un solo paso de deshacer. Es la operación que
+    /// usa “Escanear y dividir”.
+    func addScannedPages(
+        _ pages: [ScanPage],
+        groupID: UUID? = nil,
+        insertAfter: UUID? = nil
+    ) {
+        guard !pages.isEmpty else { return }
         pushUndo()
+
+        let prepared: [ScanPage]
+        if isBatch, let groupID {
+            prepared = pages.map { page in
+                var copy = page
+                copy.groupID = groupID
+                return copy
+            }
+        } else {
+            prepared = pages
+        }
+
+        let insertion: Int
         if let anchor = insertAfter,
            let index = document.pages.firstIndex(where: { $0.id == anchor }) {
-            document.pages.insert(page, at: index + 1)
+            insertion = index + 1
+        } else if isBatch,
+                  let groupID,
+                  let last = document.pages.lastIndex(where: { $0.groupID == groupID }) {
+            insertion = last + 1
         } else {
-            document.pages.append(page)
+            insertion = document.pages.count
         }
-        selectedPageID = page.id
+
+        document.pages.insert(contentsOf: prepared, at: min(max(0, insertion), document.pages.count))
+        selectedPageID = prepared.first?.id
         touch()
         autosave()
     }
@@ -186,6 +316,7 @@ final class DocumentSession: ObservableObject {
 
     func deletePage(_ pageID: UUID) {
         guard let index = document.pages.firstIndex(where: { $0.id == pageID }) else { return }
+        let groupID = document.pages[index].groupID
         pushUndo()
         document.pages.remove(at: index)
         if document.pages.isEmpty {
@@ -193,13 +324,32 @@ final class DocumentSession: ObservableObject {
         } else if selectedPageID == pageID {
             selectedPageID = document.pages[min(index, document.pages.count - 1)].id
         }
+        // Un documento del lote sin páginas deja de existir, igual que una
+        // carpeta vacía al guardar.
+        if isBatch, let groupID,
+           !document.pages.contains(where: { $0.groupID == groupID }) {
+            var groups = document.groups ?? []
+            groups.removeAll { $0.id == groupID }
+            document.groups = groups.isEmpty ? nil : groups
+        }
         touch()
         autosave()
     }
 
     func movePage(_ pageID: UUID, to destination: Int) {
         guard let source = document.pages.firstIndex(where: { $0.id == pageID }) else { return }
-        let target = max(0, min(destination, document.pages.count - 1))
+        var target = max(0, min(destination, document.pages.count - 1))
+
+        // Dentro de un lote, una página no puede salir de su documento con
+        // un arrastre. Para moverla de documento hace falta una acción
+        // explícita, que llegará más adelante.
+        if isBatch, let groupID = document.pages[source].groupID {
+            let indices = document.pages.indices.filter { document.pages[$0].groupID == groupID }
+            if let first = indices.first, let last = indices.last {
+                target = max(first, min(target, last))
+            }
+        }
+
         guard source != target else { return }
         pushUndo()
         let page = document.pages.remove(at: source)
@@ -296,8 +446,16 @@ final class DocumentSession: ObservableObject {
 
     // MARK: - Deshacer / rehacer
 
+    private func snapshot() -> Snapshot {
+        Snapshot(
+            pages: document.pages,
+            groups: document.groups,
+            selectedPageID: selectedPageID
+        )
+    }
+
     private func pushUndo() {
-        undoStack.append(Snapshot(pages: document.pages, selectedPageID: selectedPageID))
+        undoStack.append(snapshot())
         if undoStack.count > undoLimit {
             undoStack.removeFirst(undoStack.count - undoLimit)
         }
@@ -307,8 +465,9 @@ final class DocumentSession: ObservableObject {
 
     func undo() {
         guard let previous = undoStack.popLast() else { return }
-        redoStack.append(Snapshot(pages: document.pages, selectedPageID: selectedPageID))
+        redoStack.append(snapshot())
         document.pages = previous.pages
+        document.groups = previous.groups
         selectedPageID = previous.selectedPageID
         touch()
         autosave()
@@ -317,8 +476,9 @@ final class DocumentSession: ObservableObject {
 
     func redo() {
         guard let next = redoStack.popLast() else { return }
-        undoStack.append(Snapshot(pages: document.pages, selectedPageID: selectedPageID))
+        undoStack.append(snapshot())
         document.pages = next.pages
+        document.groups = next.groups
         selectedPageID = next.selectedPageID
         touch()
         autosave()
@@ -363,7 +523,32 @@ final class DocumentSession: ObservableObject {
         return "\(L10n.t("documento"))_\(stamp).pdf"
     }
 
+    var outputFileExtension: String {
+        document.isPNG ? "png" : "pdf"
+    }
+
+    func outputFileName(for part: ScanPart) -> String {
+        guard isBatch, part.group != nil else { return outputFileName }
+        return "\(safeFileName(part.title)).\(outputFileExtension)"
+    }
+
+    func estimatedOutputSize(for part: ScanPart) -> Int64 {
+        part.pages.reduce(0) { $0 + fileSize(of: $1) }
+    }
+
+    private func safeFileName(_ title: String) -> String {
+        let invalid = CharacterSet(charactersIn: "/:\\?%*|\"<>")
+        let cleaned = title
+            .components(separatedBy: invalid)
+            .joined(separator: "-")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return cleaned.isEmpty ? L10n.t("documento") : String(cleaned.prefix(80))
+    }
+
     func finalPreview() throws -> URL {
+        guard !isBatch else {
+            throw AppError.message(L10n.t("En un lote cada documento se guarda por separado. Usa Guardar todo."))
+        }
         guard !document.pages.isEmpty else {
             throw AppError.message(L10n.t("Todavía no hay páginas."))
         }
@@ -381,28 +566,100 @@ final class DocumentSession: ObservableObject {
     }
 
     func save(progress: ((String) -> Void)? = nil) async throws -> URL {
+        if isBatch {
+            guard let first = try await saveAll(progress: progress).first else {
+                throw AppError.message(L10n.t("Todavía no hay páginas para guardar."))
+            }
+            return first
+        }
         guard !document.pages.isEmpty else {
             throw AppError.message(L10n.t("Todavía no hay páginas para guardar."))
         }
         try AppPaths.ensureDirectories()
         let stamp = timestamp()
-        let finalURL: URL
+        let name: String
+        if document.isPNG {
+            name = "\(L10n.t("escaneo"))_\(stamp)_\(document.profile.dpi)dpi.png"
+        } else if document.pages.count == 1 {
+            name = "\(L10n.t("escaneo"))_\(stamp)_\(document.profile.dpi)dpi.pdf"
+        } else {
+            name = "\(L10n.t("documento"))_\(stamp).pdf"
+        }
+        let finalURL = uniqueURL(AppPaths.scans.appendingPathComponent(name))
+        do {
+            try await export(pages: document.pages, to: finalURL, progress: progress)
+        } catch {
+            try? FileManager.default.removeItem(at: finalURL)
+            try? FileManager.default.removeItem(
+                at: finalURL.deletingPathExtension().appendingPathExtension("txt")
+            )
+            throw error
+        }
+        try? draftStore.deleteDirectory(directory)
+        return finalURL
+    }
+
+    /// Guarda un archivo por cada documento del lote. Si algo falla, elimina
+    /// los archivos ya creados y conserva el borrador para reintentar.
+    func saveAll(progress: ((String) -> Void)? = nil) async throws -> [URL] {
+        guard isBatch else {
+            return [try await save(progress: progress)]
+        }
+        let exportable = parts.filter { !$0.pages.isEmpty }
+        guard !exportable.isEmpty else {
+            throw AppError.message(L10n.t("Todavía no hay páginas para guardar."))
+        }
+        try AppPaths.ensureDirectories()
+
+        var created: [URL] = []
+        var saved: [URL] = []
+        do {
+            for (index, part) in exportable.enumerated() {
+                let fileName = outputFileName(for: part)
+                let target = uniqueURL(AppPaths.scans.appendingPathComponent(fileName))
+                progress?(L10n.t("Guardando “%@” (%lld de %lld)…", part.title, index + 1, exportable.count))
+                created.append(target)
+                try await export(pages: part.pages, to: target) { message in
+                    progress?("\(part.title) · \(message)")
+                }
+                saved.append(target)
+                let txt = target.deletingPathExtension().appendingPathExtension("txt")
+                if FileManager.default.fileExists(atPath: txt.path) {
+                    created.append(txt)
+                }
+            }
+        } catch {
+            for url in created {
+                try? FileManager.default.removeItem(at: url)
+                try? FileManager.default.removeItem(
+                    at: url.deletingPathExtension().appendingPathExtension("txt")
+                )
+            }
+            throw error
+        }
+
+        try? draftStore.deleteDirectory(directory)
+        return saved
+    }
+
+    private func export(
+        pages: [ScanPage],
+        to finalURL: URL,
+        progress: ((String) -> Void)? = nil
+    ) async throws {
+        guard !pages.isEmpty else {
+            throw AppError.message(L10n.t("Todavía no hay páginas para guardar."))
+        }
 
         if document.isPNG {
-            guard let page = document.pages.first, let imageURL = imageURL(page) else {
+            guard pages.count == 1,
+                  let page = pages.first,
+                  let imageURL = imageURL(page) else {
                 throw AppError.message(L10n.t("No se encontró la imagen PNG."))
             }
             progress?(L10n.t("Guardando la imagen…"))
-            let target = AppPaths.scans.appendingPathComponent("\(L10n.t("escaneo"))_\(stamp)_\(document.profile.dpi)dpi.png")
-            finalURL = uniqueURL(target)
             try FileManager.default.copyItem(at: imageURL, to: finalURL)
         } else {
-            let pdfName = document.pages.count == 1
-                ? "\(L10n.t("escaneo"))_\(stamp)_\(document.profile.dpi)dpi.pdf"
-                : "\(L10n.t("documento"))_\(stamp).pdf"
-            let target = AppPaths.scans.appendingPathComponent(pdfName)
-            finalURL = uniqueURL(target)
-
             let temporaryDirectory = directory.appendingPathComponent("save-\(UUID().uuidString)", isDirectory: true)
             try FileManager.default.createDirectory(at: temporaryDirectory, withIntermediateDirectories: true)
             defer { try? FileManager.default.removeItem(at: temporaryDirectory) }
@@ -410,14 +667,14 @@ final class DocumentSession: ObservableObject {
             var urls: [URL] = []
             var pageTexts: [String] = []
 
-            for (index, page) in document.pages.enumerated() {
+            for (index, page) in pages.enumerated() {
                 guard let relative = page.derivedPDF else {
                     throw AppError.message(L10n.t("Falta el PDF de la página %lld.", index + 1))
                 }
                 let derivedURL = draftStore.fileURL(relative, documentID: document.id)
 
                 if document.profile.format.usesOCR {
-                    progress?(L10n.t("Aplicando OCR a la página %lld de %lld…", index + 1, document.pages.count))
+                    progress?(L10n.t("Aplicando OCR a la página %lld de %lld…", index + 1, pages.count))
                     let ocrPDF = temporaryDirectory.appendingPathComponent("page-\(index + 1).pdf")
                     let ocrTXT = temporaryDirectory.appendingPathComponent("page-\(index + 1).txt")
                     var usedOCR = false
@@ -449,7 +706,7 @@ final class DocumentSession: ObservableObject {
                 }
             }
 
-            guard urls.count == document.pages.count else {
+            guard urls.count == pages.count else {
                 throw AppError.message(L10n.t("Falta el PDF de alguna página."))
             }
             progress?(L10n.t("Uniendo las páginas…"))
@@ -471,8 +728,6 @@ final class DocumentSession: ObservableObject {
         }
 
         secureFile(finalURL)
-        try? draftStore.deleteDirectory(directory)
-        return finalURL
     }
 
     private func secureFile(_ url: URL) {

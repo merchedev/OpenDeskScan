@@ -24,6 +24,33 @@ Puedes crear, editar, duplicar y eliminar perfiles desde Inicio. El perfil queda
 
 La app conserva el escaneo completo de cada página, así que puedes ampliar el recorte o recuperar toda la hoja después.
 
+## Escanear y dividir
+
+Sirve para aprovechar todo el cristal del escáner:
+
+- Cuatro tickets colocados a la vez, cada uno en su propio archivo.
+- Dos A5 colocados uno al lado del otro, cada uno como página de un mismo documento.
+
+1. En Inicio, pulsa **Escanear y dividir…**. Desde un documento abierto también está en el menú del botón **Escanear**.
+2. La app escanea **toda la superficie** y busca varias áreas.
+3. Revisa las áreas detectadas:
+   - Arrastra un área para moverla.
+   - Arrastra sus esquinas para cambiar el tamaño.
+   - **Añadir área** dibuja una nueva.
+   - **Dividir** corta por el pasillo blanco más ancho.
+   - **Girar todo** corrige un escaneo colocado de lado.
+   - **Ordenar** aplica el orden de lectura.
+4. Elige **Guardar como**:
+   - **Un documento**: todas las áreas serán páginas del mismo PDF.
+   - **Documentos separados**: cada área será un archivo independiente.
+5. Pulsa **Añadir N páginas** o **Crear N documentos**.
+
+En un lote, la barra lateral agrupa las páginas por documento. Puedes renombrar cada documento y el nombre se usará para el archivo. Al pulsar **Guardar todo** se crea un archivo por documento; el OCR se aplica a cada uno por separado.
+
+Si la detección no encuentra varias áreas, el escaneo completo aparece como una sola área y puedes dividirla a mano. La detección automática es una ayuda, no es obligatoria.
+
+Con un perfil PNG solo se puede guardar una imagen por documento; para dividir varias áreas se crean documentos separados.
+
 ## Revisar y editar
 
 Con una página seleccionada puedes:
