@@ -70,7 +70,9 @@ struct SaveSummaryView: View {
     private var batchContent: some View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 5) {
-                Text(L10n.t("Guardar %lld documentos", batchParts.count))
+                Text(batchParts.count == 1
+                    ? L10n.t("Guardar 1 documento")
+                    : L10n.t("Guardar %lld documentos", batchParts.count))
                     .font(.title2.weight(.semibold))
                 Text("Se guardará un archivo por documento. Puedes cambiar los nombres antes de guardar.")
                     .font(.callout)
@@ -152,7 +154,9 @@ struct SaveSummaryView: View {
                 }
                 .keyboardShortcut(.cancelAction)
 
-                Button(L10n.t("Guardar %lld documentos", batchParts.count)) {
+                Button(batchParts.count == 1
+                    ? L10n.t("Guardar 1 documento")
+                    : L10n.t("Guardar %lld documentos", batchParts.count)) {
                     dismiss()
                     Task { await model.performSave() }
                 }

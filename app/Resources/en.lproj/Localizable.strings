@@ -535,3 +535,7 @@
 "Horizontal" = "Horizontal";
 "Área dividida" = "Split area";
 "A %lld ppp, el escaneo completo puede tardar y ocupar bastante espacio." = "At %lld dpi, the full scan may take a while and use a lot of space.";
+"Se añadirá 1 página al final de “%@”." = "1 page will be added at the end of “%@”.";
+"Se añadirá 1 página al final del documento." = "1 page will be added at the end of the document.";
+"Se creará 1 documento. Podrás revisarlo y renombrarlo antes de guardar." = "1 document will be created. You can review and rename it before saving.";
+"Guardar 1 documento" = "Save 1 document";

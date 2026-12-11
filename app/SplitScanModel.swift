@@ -246,12 +246,18 @@ final class SplitScanModel: ObservableObject {
         switch target {
         case .existingDocument(let session):
             if session.isBatch, let part = session.currentPart?.group?.title {
-                return L10n.t("Se añadirán %lld páginas al final de “%@”.", count, part)
+                return count == 1
+                    ? L10n.t("Se añadirá 1 página al final de “%@”.", part)
+                    : L10n.t("Se añadirán %lld páginas al final de “%@”.", count, part)
             }
-            return L10n.t("Se añadirán %lld páginas al final del documento.", count)
+            return count == 1
+                ? L10n.t("Se añadirá 1 página al final del documento.")
+                : L10n.t("Se añadirán %lld páginas al final del documento.", count)
         case .newDocument:
             if destination == .separateDocuments {
-                return L10n.t("Se crearán %lld documentos. Podrás revisarlos y renombrarlos antes de guardar.", count)
+                return count == 1
+                    ? L10n.t("Se creará 1 documento. Podrás revisarlo y renombrarlo antes de guardar.")
+                    : L10n.t("Se crearán %lld documentos. Podrás revisarlos y renombrarlos antes de guardar.", count)
             }
             if profile.format == .png {
                 return L10n.t("Se guardará una imagen PNG.")
